@@ -149,7 +149,7 @@ function trace(path,p){
   path.lineTo(p.at(-2),p.at(-1));
 }
 function shapePath(path,o){
-  const r=o.width/2,w=Math.max(0,o.w/o.s-o.width),h=Math.max(0,o.h/o.s-o.width);
+  const r=o.width/2,w=Math.max(0,o.w/o.s-o.width),h=Math.max(0,o.h/(o.sy??o.s)-o.width);
   if(o.kind==='rect')path.rect(r,r,w,h);
   if(o.kind==='ellipse')path.ellipse(r+w/2,r+h/2,w/2,h/2,0,0,2*Math.PI);
   if(o.kind==='line'){path.moveTo(r,o.flip?r+h:r);path.lineTo(r+w,o.flip?r:r+h)}

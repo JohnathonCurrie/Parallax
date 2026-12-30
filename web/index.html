@@ -6,6 +6,7 @@
 <title>Parallax</title>
 <link rel="stylesheet" href="style.css">
 <script src="geometry.js" defer></script>
+<script src="drawing.js" defer></script>
 <script src="vector.js" defer></script>
 <script src="app.js" defer></script>
 </head>
@@ -25,6 +26,7 @@
 <main>
   <canvas id="scene" tabindex="0" aria-label="Drawing canvas. Press ? for keyboard shortcuts."></canvas>
   <canvas id="overlay"></canvas>
+  <span id="tip" aria-hidden="true" hidden></span>
   <div id="welcome">
     <div class="flourish"><svg width="148" height="54" viewBox="0 0 148 54" fill="none"><path d="M6 37C55 11 89 5 83 15S27 45 47 43 111 17 103 28 84 44 104 39Q126 32 141 35" stroke="#199575" stroke-width="4" stroke-linecap="round"/></svg></div>
     <h1>Room to think.</h1>

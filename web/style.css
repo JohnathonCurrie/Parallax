@@ -133,3 +133,31 @@ body.short #guide{left:66px;bottom:10px}
 body.short .drawer #guide{display:none}
 #fit{font-size:13px}
 body.tight .drawer .fit-label{display:none}
+#tip{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 1px #16262b,0 0 0 2px white;outline:1px solid var(--ink);outline-offset:-1px}
+#tip:after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:2px;height:2px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px white}
+#tools #fold{position:absolute;top:50%;transform:translateY(-50%);left:100%;background:var(--dark);width:19px;min-width:19px;height:49px;padding:0;border-radius:0 8px 8px 0;color:#c5ddd8;border-left:1px solid #405255}
+#tools #fold:hover{color:#73edc8;background:#29413e}
+.folded #tools>:not(#fold),.folded #options{display:none}
+.folded #tools{width:0;padding:0;left:0;border:none}
+.folded #tools #fold{width:24px}
+#brushOptions{font-size:13px;gap:5px}
+#options output{min-width:44px}
+#brushPreview{position:static;display:block;width:100%;height:auto;border-radius:11px;border:1px solid var(--line);margin:4px 0 18px;pointer-events:none}
+.section .range{flex-wrap:nowrap;gap:8px}
+.range input[type=range]{flex:1;min-width:0;margin:0}
+.range output{width:52px;text-align:right;font-weight:600;color:var(--accent)}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;margin:18px 0 8px;cursor:pointer}
+.toggle input{appearance:none;border-radius:14px;background:#a6b4b5;margin:0;padding:3px;width:37px;height:22px;cursor:pointer;flex-shrink:0}
+.toggle input:checked{background:var(--accent)}
+.toggle input:before{display:block;content:"";width:16px;height:16px;border-radius:50%;box-shadow:0 1px 3px #0002;background:white}
+.toggle input:checked:before{transform:translateX(15px)}
+#gridColors{gap:7px}
+#gridColors button:first-child{font-size:12px;border:1px solid var(--line)}
+#outlineMode button{font-size:13px}
+#options{max-width:calc(100% - 120px)}
+body.short #tools button:not(#fold){height:clamp(25px,calc((100vh / var(--scale) - 118px) / 11),35px)}
+body.short #tools{top:50%}
+body.short #guide{left:74px}
+body.tight #options{gap:4px}
+main.drawer #options{max-width:calc(100% - var(--right) - 120px)}
+body.compact .drawer #options{display:none}

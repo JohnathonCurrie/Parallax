@@ -2,6 +2,8 @@
 'use strict';
 const $=id=>document.getElementById(id), main=document.querySelector('main'), side=document.querySelector('aside'),dialog=document.querySelector('dialog');
 const icons={
+ lasso:'M7 17C-2 13 3 3 13 3S25 15 15 17Q7 19 6 16C5 13 10 13 11 16Q13 20 9 22',brush:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z',
+ fold:'M15 6l-6 6 6 6',unfold:'M9 6l6 6-6 6',
  line:'M4 20L20 4M3 19l2 2M19 3l2 2',rect:'M4 4h16v16H4z',ellipse:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
  pen:'M4 20l2-6L17 3a2 2 0 013 3L9 17z M14 6l4 4 M4 20l5-3',
  select:'M5 3l15 10-7 1-4 7z',pan:'M7 12V6a1.6 1.6 0 013.2 0v5-7a1.6 1.6 0 013.2 0v7-6a1.6 1.6 0 013.2 0v7-4a1.6 1.6 0 013.2 0v7a7 7 0 01-7 7h-1q-3 0-5-3l-4-6a1.7 1.7 0 012.6-2z',
@@ -47,7 +49,10 @@ host.addEventListener('message',({data:m})=>{
 });
 window.addEventListener('unhandledrejection',e=>tell(e.reason.message));
 const colors=['#202e38','#137b68','#3861cd','#9859c5','#cf405c','#e58b23'];
-let settings={color:colors[0],width:3,size:24,scale:1},board,boards=[],items=new Map(),index=new Spatial(),order=0;
+let settings={color:colors[0],width:3,size:24,scale:1,smoothing:35,spacing:1,trail:false,autoSelect:true,lasso:'contour',folded:false},board,boards=[],items=new Map(),index=new Spatial(),order=0;
+let alt=false,hover=null;
+const selecting=()=>tool==='select'||tool==='lasso';
+const brushTool=()=>tool==='pen'||isShape(tool);
 let tool='pen',drawer='',selected=new Set(),current=null,historyMode=false,gesture=null,space=false,version;
 let past=[],future=[],dirty=new Set(),modified=false,saveTimer,saving,loading=true,closing=false;
 const scene=$('scene'),ctx=scene.getContext('2d',{alpha:false}),overlay=$('overlay'),hud=overlay.getContext('2d');
@@ -92,7 +97,7 @@ async function openBoard(id='',fresh=null){
     selected.clear();past=[];future=[];index=new Spatial();items.clear();order=0;images.clear();
     for(const s of info.items){const o=localItem(JSON.parse(s));items.set(o.id,o);index.add(o);order=Math.max(o.order,order)}
     current=board.pins.find(p=>!p.done)?.id;historyMode=false;
-    $('title').textContent=board.name;panel('');setTool('pen');resize();sync();
+    $('title').textContent=board.name;panel('');setTool('pen');foldTools();resize();sync();
     const c=board.cam;
     if(!Number.isFinite(c.z)||c.z<MIN_Z||c.z>MAX_Z||!Number.isFinite(diff(c.x,c.x))||!Number.isFinite(diff(c.y,c.y)))fit();
     else if(c.z>1e5)tell('Deep zoom · Press Home or 0 to fit the board');
@@ -139,7 +144,7 @@ function resize(){
   document.body.classList.toggle('compact',innerWidth/scale<970);
   document.body.classList.toggle('tight',innerWidth/scale<805||innerHeight/scale<590);
   W=scene.clientWidth;H=scene.clientHeight;D=window.devicePixelRatio;
-  document.body.classList.toggle('short',H/scale<565);
+  document.body.classList.toggle('short',H/scale<635);
   for(const c of [scene,overlay]){c.width=Math.round(W*D);c.height=Math.round(H*D)}
   if(board)draw();
 }
@@ -148,7 +153,7 @@ function draw(base=true){
   baseDirty ||= base;
   if(!frame)frame=requestAnimationFrame(()=>{frame=0;render()});
 }
-const images=new Map(),paths=new WeakMap();
+const images=new Map(),paths=new WeakMap(),dottedPaths=new WeakMap();
 function imageFor(key){
   let im=images.get(key);
   if(!im){
@@ -157,17 +162,17 @@ function imageFor(key){
   images.delete(key);images.set(key,im);
   return im;
 }
-function pathFor(o){
-  const key=o.p||o;
-  let path=paths.get(key);
-  if(!path){path=new Path2D();if(o.p)trace(path,o.p);else shapePath(path,o);paths.set(key,path)}
+function pathFor(o,dotted=false){
+  const key=o.p||o,cache=dotted?dottedPaths:paths;
+  let path=cache.get(key);
+  if(!path){path=new Path2D();if(dotted)dotPath(path,dotList(o),o.width/2);else if(o.p)trace(path,o.p);else shapePath(path,o);cache.set(key,path)}
   return path;
 }
 function paint(g,o,c,w,h){
-  const z=o.s*c.z,x=diff(o.x,c.x)*c.z+w/2,y=diff(o.y,c.y)*c.z+h/2;
+  const z=o.s*c.z,zy=(o.sy??o.s)*c.z,x=diff(o.x,c.x)*c.z+w/2,y=diff(o.y,c.y)*c.z+h/2;
   const span=Math.max(o.w,o.h)*c.z;
   if(x>w+2||y>h+2||x+o.w*c.z< -2||y+o.h*c.z< -2)return;
-  if(isVector(o)&&(o.width*z>300||span>32768)){
+  if(isVector(o)&&(o.width*Math.max(z,zy)>300||span>32768)){
     paintLarge(g,o,c,w,h);return;
   }
   if(o.kind==='image'&&span>32768){
@@ -175,42 +180,44 @@ function paint(g,o,c,w,h){
     if(!im.complete||!im.naturalWidth)return;
     const left=Math.max(x,0),top=Math.max(y,0);
     const dw=Math.min(w,x+o.w*c.z)-left,dh=Math.min(h,y+o.h*c.z)-top;
-    if(dw>0&&dh>0)g.drawImage(im,(left-x)/z,(top-y)/z,dw/z,dh/z,left,top,dw,dh);
+    if(dw>0&&dh>0)g.drawImage(im,(left-x)/z,(top-y)/zy,dw/z,dh/zy,left,top,dw,dh);
     return;
   }
-  if(o.kind==='text'&&o.size*z>8192){
-    paintLargeText(g,o,x,y,z,w,h);return;
+  if(o.kind==='text'&&o.size*Math.max(z,zy)>8192){
+    paintLargeText(g,o,x,y,z,w,h,zy);return;
   }
-  g.save();g.translate(x,y);g.scale(z,z);
+  g.save();g.translate(x,y);g.scale(z,zy);
   if(isVector(o)){
-    g.lineWidth=o.width;g.strokeStyle=o.color;g.lineJoin=o.kind==='rect'?'miter':'round';g.lineCap='round';g.stroke(pathFor(o));
+    g.lineWidth=o.width;g.strokeStyle=g.fillStyle=o.color;g.lineJoin=o.kind==='rect'?'miter':'round';g.lineCap='round';
+    if(showStamps(o,Math.max(z,zy)*D))g.fill(pathFor(o,true));else g.stroke(pathFor(o));
   }else if(o.kind==='text'){
     g.fillStyle=o.color;g.font=o.size+'px Segoe UI';g.textBaseline='top';
     o.text.split('\n').forEach((line,i)=>g.fillText(line,0,i*o.size*1.3));
   }else {
     const im=imageFor(o.key);
-    if(im.complete&&im.naturalWidth)g.drawImage(im,0,0,o.w/o.s,o.h/o.s);
-    else{g.fillStyle='#98aba944';g.fillRect(0,0,o.w/o.s,o.h/o.s)}
+    if(im.complete&&im.naturalWidth)g.drawImage(im,0,0,o.w/o.s,o.h/(o.sy??o.s));
+    else{g.fillStyle='#98aba944';g.fillRect(0,0,o.w/o.s,o.h/(o.sy??o.s))}
   }
   g.restore();
 }
 // Limit the font rasterizer to a small tile around the visible glyph.
-function paintLargeText(g,o,x,y,z,w,h){
+function paintLargeText(g,o,x,y,z,w,h,zy){
   const scale=4096/o.size;
-  const sw=Math.ceil(w*scale/z)+6,sh=Math.ceil(h*scale/z)+6;
+  const sxScale=Math.min(scale,4096*z/w),syScale=Math.min(scale,4096*zy/h);
+  const sw=Math.ceil(w*sxScale/z)+6,sh=Math.ceil(h*syScale/zy)+6;
   const tile=document.createElement('canvas');tile.width=sw;tile.height=sh;
-  const t=tile.getContext('2d'),sx=Math.floor(-x*scale/z)-3,sy=Math.floor(-y*scale/z)-3;
-  t.setTransform(scale,0,0,scale,-sx,-sy);
+  const t=tile.getContext('2d'),sx=Math.floor(-x*sxScale/z)-3,sy=Math.floor(-y*syScale/zy)-3;
+  t.setTransform(sxScale,0,0,syScale,-sx,-sy);
   t.fillStyle=o.color;t.font=o.size+'px Segoe UI';t.textBaseline='top';
   o.text.split('\n').forEach((line,i)=>t.fillText(line,0,i*o.size*1.3));
-  g.drawImage(tile,-x*scale/z-sx,-y*scale/z-sy,w*scale/z,h*scale/z,0,0,w,h);
+  g.drawImage(tile,-x*sxScale/z-sx,-y*syScale/zy-sy,w*sxScale/z,h*syScale/zy,0,0,w,h);
 }
 function grid(g,c,w,h){
   if(board.grid==='none')return;
   const step=26*c.z/2**Math.floor(Math.log2(c.z));
   const x=(w/2-gridPhase(c.x,c.z))%step,y=(h/2-gridPhase(c.y,c.z))%step;
   const dots=board.grid==='dots';
-  g.fillStyle=g.strokeStyle=contrast(board.bg)?'#203837':'#f2fff9';g.globalAlpha=dots?.18:.105;
+  g.fillStyle=g.strokeStyle=board.gridColor||(contrast(board.bg)?'#203837':'#f2fff9');g.globalAlpha=board.gridColor?(dots?.55:.32):(dots?.18:.105);
   g.beginPath();
   for(let i=x;i<w;i+=step){
     if(dots)for(let j=y;j<h;j+=step){g.moveTo(i+1,j);g.arc(i,j,1,0,Math.PI*2)}
@@ -246,25 +253,84 @@ function pin(g,p,c,w,h,active=false){
   g.fillStyle='white';g.font='bold 13px Segoe UI';g.textAlign='center';g.fillText(p.num,dx,dy+5);g.restore();
 }
 function pinsVisible(){return board.pins.filter(p=>!p.done||(p.id===current&&drawer==='tasks'&&historyMode))}
-function box(g,b,handles){
+function frameFor(b){
   const a=screen(b),w=b.w*board.cam.z,h=b.h*board.cam.z;
-  const left=clamp(a.x,-10,W+10),top=clamp(a.y,-10,H+10);
-  const right=clamp(a.x+w,-10,W+10),bottom=clamp(a.y+h,-10,H+10);
-  g.strokeStyle='#067d68';g.lineWidth=1.5;g.fillStyle='#0db69314';g.fillRect(left,top,right-left,bottom-top);g.strokeRect(left,top,right-left,bottom-top);
-  if(handles&&right<=W+5&&bottom<=H+5){g.fillStyle='white';g.fillRect(right-5,bottom-5,10,10);g.strokeRect(right-5,bottom-5,10,10)}
+  return {x:a.x,y:a.y,w,h};
+}
+function gripPoints(b){
+  const a=frameFor(b);
+  return handles.map(([u,v])=>({x:a.x+(u+1)*a.w/2+u*4,y:a.y+(v+1)*a.h/2+v*4,u,v}));
+}
+function handleAt(a,b){
+  if(!b)return -1;
+  const pts=gripPoints(b);
+  let best=10,idx=-1;
+  pts.forEach((p,i)=>{const d=Math.hypot(a.x-p.x,a.y-p.y);if(d<best){idx=i;best=d}});
+  return idx;
+}
+function box(g,b,fill=false){
+  const a=frameFor(b);
+  const l=clamp(a.x,-12,W+12),t=clamp(a.y,-12,H+12);
+  const r=clamp(a.x+a.w,-12,W+12),bottom=clamp(a.y+a.h,-12,H+12);
+  g.strokeStyle='#067d68';g.lineWidth=1.5;
+  if(fill){g.fillStyle='#0db69318';g.fillRect(l,t,r-l,bottom-t)}
+  g.strokeRect(l,t,r-l,bottom-t);
+}
+const outline=document.createElement('canvas'),mask=outline.getContext('2d');
+function contour(objects){
+  if(outline.width!==scene.width||outline.height!==scene.height){outline.width=scene.width;outline.height=scene.height}
+  mask.setTransform(D,0,0,D,0,0);mask.clearRect(0,0,W,H);
+  for(const o of objects)paint(mask,o,board.cam,W,H);
+  mask.globalCompositeOperation='source-in';mask.fillStyle='#008469';mask.fillRect(0,0,W,H);
+  mask.globalCompositeOperation='source-over';
+  hud.save();hud.globalAlpha=.7;
+  for(const [x,y] of handles)hud.drawImage(outline,x*2,y*2,W,H);
+  hud.globalCompositeOperation='destination-out';hud.globalAlpha=1;hud.drawImage(outline,0,0,W,H);
+  hud.restore();
+}
+function highlight(objects){
+  if(!objects.length)return;
+  const b=bounds(objects);
+  if(!selecting()&&!alt&&!gesture?.moving){
+    // Keep the pen out of transform mode. Small corner marks show the last
+    // stroke without putting a box across the next drawing.
+    const a=frameFor(b);
+    if(Math.max(a.w,a.h)>Math.max(W,H)*3)return;
+    hud.save();hud.strokeStyle='#008065a8';hud.lineWidth=1.4;hud.beginPath();
+    for(const [u,v] of handles.filter(([u,v])=>u&&v)){
+      const x=a.x+(u+1)*a.w/2+u*4,y=a.y+(v+1)*a.h/2+v*4;
+      hud.moveTo(x-u*4,y);hud.lineTo(x,y);hud.lineTo(x,y-v*4);
+    }
+    hud.stroke();hud.restore();return;
+  }
+  if(tool==='lasso'&&settings.lasso==='contour')contour(objects);else box(hud,b);
+  if(!selecting())return;
+  hud.lineWidth=1.5;hud.strokeStyle='#067d68';hud.fillStyle='white';
+  for(const p of gripPoints(b)){
+    if(p.x< -5||p.x>W+5||p.y< -5||p.y>H+5)continue;
+    hud.fillRect(p.x-4,p.y-4,8,8);hud.strokeRect(p.x-4,p.y-4,8,8);
+  }
+}
+function lassoPath(p){
+  hud.save();hud.beginPath();hud.moveTo(p[0],p[1]);
+  for(let i=2;i<p.length;i+=2)hud.lineTo(p[i],p[i+1]);
+  hud.closePath();hud.fillStyle='#11aa8a19';hud.fill('evenodd');
+  hud.setLineDash([5,4]);hud.strokeStyle='#046f59';hud.lineWidth=1.6;hud.stroke();hud.restore();
 }
 function render(){
   if(!board)return;
   const c=board.cam,t=gesture;
   if(baseDirty){ctx.setTransform(D,0,0,D,0,0);paintBoard(ctx,c,W,H,true);baseDirty=false}
   hud.setTransform(D,0,0,D,0,0);hud.clearRect(0,0,W,H);
-  if(t?.moving)for(const o of t.moving.values())paint(hud,o,c,W,H);
   if(t?.shape)paint(hud,t.shape,c,W,H);
   if(t?.type==='ink'){
-    hud.lineWidth=settings.width;hud.lineJoin=hud.lineCap='round';hud.strokeStyle=settings.color;hud.beginPath();trace(hud,t.p);hud.stroke();
+    if(t.brush.trail&&advanceTip(t,performance.now()))draw(false);
+    drawInk(hud,liveInk(t),t.brush);
   }
-  if(t?.rect)box(hud,t.rect,false);
-  else if(selected.size)box(hud,bounds(t?.moving?[...t.moving.values()]:selection()),true);
+  if(t?.loop)lassoPath(t.loop);
+  else if(t?.rect)box(hud,t.rect,true);
+  else if(selected.size&&t?.type!=='ink'&&!t?.shape)highlight(t?.moving?[...t.moving.values()]:selection());
+  if(t?.moving)for(const o of t.moving.values())paint(hud,o,c,W,H);
   for(const p of pinsVisible())pin(hud,p,c,W,H,p.id===current);
   if($('percent').zoomValue!==c.z){
     $('percent').zoomValue=c.z;
@@ -281,12 +347,13 @@ function hit(a){
   const candidates=index.query({x:plus(p.x,-r),y:plus(p.y,-r),w:2*r,h:2*r},.28/board.cam.z);
   for(const o of candidates.reverse()){
     if(!isVector(o))return o;
-    const x=diff(p.x,o.x)/o.s,y=diff(p.y,o.y)/o.s;
-    if(o.width*o.s*board.cam.z>300||Math.max(o.w,o.h)*board.cam.z>32768){
-      if(localDistance(o,x,y,r/o.s)(x,y)<=r/o.s)return o;
+    const sy=o.sy??o.s,x=diff(p.x,o.x)/o.s,y=diff(p.y,o.y)/sy,tolerance=r/Math.max(o.s,sy);
+    if(o.spacing>1||o.width*Math.max(o.s,sy)*board.cam.z>300||Math.max(o.w,o.h)*board.cam.z>32768){
+      const extra=o.spacing>1?Math.min(tolerance,(o.spacing/100-1)*o.width*.2):tolerance;
+      if(localDistance(o,x,y,Math.max(0,extra))(x,y)<=Math.max(0,extra))return o;
       continue;
     }
-    ctx.save();ctx.resetTransform();ctx.lineCap='round';ctx.lineJoin=o.kind==='rect'?'miter':'round';ctx.lineWidth=o.width+r*2/o.s;
+    ctx.save();ctx.resetTransform();ctx.lineCap='round';ctx.lineJoin=o.kind==='rect'?'miter':'round';ctx.lineWidth=o.width+tolerance*2;
     const found=ctx.isPointInStroke(pathFor(o),x,y);ctx.restore();
     if(found)return o;
   }
@@ -315,8 +382,33 @@ function focusPin(p){
   change();draw();
   side.querySelector('.card.active')?.scrollIntoView({block:'nearest'});
 }
-function cursor(){scene.style.cursor=gesture?.type==='pan'?'grabbing':space||tool==='pan'?'grab':tool==='select'?'default':tool==='text'?'text':'crosshair'}
-scene.onwheel=e=>{e.preventDefault();if(board)zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?25:1),-240,240)*.0018),point(e))};
+function cursor(){
+  const grab=space||tool==='pan'||(alt&&brushTool()&&selected.size);
+  const ring=tool==='pen'&&hover&&!grab&&!gesture?.moving&&!gesture?.shape&&(!gesture||gesture.type==='ink')&&!hitPin(hover);
+  scene.style.cursor=gesture?.type==='pan'||gesture?.moving?'grabbing':grab?'grab':ring?'none':tool==='select'?'default':tool==='text'?'text':'crosshair';
+  const tip=$('tip');tip.hidden=!ring;
+  if(ring){
+    const d=gesture?.brush?.width??settings.width;
+    tip.style.width=tip.style.height=d+'px';
+    tip.style.left=hover.x+'px';tip.style.top=hover.y+'px';
+    tip.style.setProperty('--ink',settings.color);
+  }
+}
+scene.onpointerleave=()=>{hover=null;cursor()};
+scene.onpointerenter=e=>{if(board){hover=point(e);cursor()}};
+function changeWidth(delta){
+  if(gesture||!brushTool())return;
+  settings.width=clamp(settings.width+delta,1,128);
+  const range=$('options').querySelector('input[type=range]');
+  if(range){range.value=settings.width;range.nextElementSibling.textContent=settings.width+' px'}
+  refreshBrush();cursor();change();
+  if(settings.folded||!$('options').offsetWidth)tell('Brush size '+settings.width+' px');
+}
+scene.onwheel=e=>{
+  e.preventDefault();if(!board)return;
+  if(e.ctrlKey&&brushTool()){changeWidth(-Math.sign(e.deltaY));return}
+  zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?25:1),-240,240)*.0018),point(e));
+};
 scene.oncontextmenu=e=>e.preventDefault();
 const touches=new Map();
 scene.onpointerdown=e=>{
@@ -334,28 +426,34 @@ scene.onpointerdown=e=>{
   if(gesture)return;
   const t={start:a,p,id:e.pointerId};
   const pinned=hitPin(a);
+  hover=a;
   if(space||e.button!==0||tool==='pan')Object.assign(t,{type:'pan',cam:{...c}});
+  else if((e.altKey||alt||e.getModifierState?.('AltGraph'))&&brushTool()&&selected.size)t.type='move';
   else if(pinned){focusPin(pinned);return}
   else if(tool==='comment'){editPin(p);return}
   else if(tool==='text'){const o=hit(a);editText(p,o?.kind==='text'?o:null);return}
-  else if(tool==='pen')Object.assign(t,{type:'ink',p:[a.x,a.y],origin:world(c,-W/2,-H/2),s:1/c.z});
-  else if(isShape(tool))Object.assign(t,{type:'shape',kind:tool,s:1/c.z,last:a});
+  else if(tool==='pen'){
+    const {width,color,spacing,smoothing,trail}=settings;
+    Object.assign(t,{type:'ink',p:[a.x,a.y],origin:world(c,-W/2,-H/2),s:1/c.z,
+      tip:{...a},target:a,lastTime:performance.now(),brush:{width,color,spacing,smoothing,trail}});
+  }else if(isShape(tool))Object.assign(t,{type:'shape',kind:tool,s:1/c.z,last:a});
   else if(tool==='eraser')Object.assign(t,{type:'erase',erased:new Set()});
   else{
     const b=selected.size?bounds(selection()):null;
-    const handle=b?screen(translated(b,b.w,b.h)):null;
-    const o=hit(a);
-    if(b&&Math.hypot(handle.x-a.x,handle.y-a.y)<12)Object.assign(t,{type:'resize',base:b});
-    else if(o){
+    const grip=handleAt(a,b),o=hit(a);
+    if(grip>=0)Object.assign(t,{type:'resize',base:b,handle:handles[grip],last:a});
+    else if(o&&(tool==='select'||selected.has(o.id)||e.shiftKey)){
       if(e.shiftKey&&selected.has(o.id)){selected.delete(o.id);options();draw();return}
       if(!e.shiftKey&&!selected.has(o.id))selected.clear();
       selected.add(o.id);t.type='move';
-    }else{
+    }else if(b&&(tool==='select'||settings.lasso==='box')&&!e.shiftKey&&overlaps({...p,w:0,h:0},b))t.type='move';
+    else{
       if(!e.shiftKey)selected.clear();t.type='marquee';t.initial=new Set(selected);
+      if(tool==='lasso')t.loop=[a.x,a.y];
     }
-    if(t.type==='move'||t.type==='resize'){t.objects=selection();t.moving=new Map(t.objects.map(o=>[o.id,o]))}
     options();
   }
+  if(t.type==='move'||t.type==='resize'){t.objects=selection();t.moving=new Map(t.objects.map(o=>[o.id,o]))}
   gesture=t;cursor();$('welcome').hidden=true;
   if(t.type==='erase')eraseAt(a);
   draw(!!t.moving);
@@ -364,20 +462,55 @@ function eraseAt(a){
   const o=hit(a);
   if(o&&isVector(o)){gesture.erased.add(o.id);draw()}
 }
-function updateShape(t,a,ctrl){
+function updateShape(t,a,constrained){
   const dx=a.x-t.start.x,dy=a.y-t.start.y;
   t.last=a;
-  t.shape=makeShape(t.kind,t.p,dx,dy,ctrl,settings.width,settings.color,t.s);
+  t.shape=makeShape(t.kind,t.p,dx,dy,constrained,settings.width,settings.color,t.s);
   t.changed=Math.hypot(dx,dy)>1&&(t.kind==='line'||(t.shape.w>settings.width*t.s&&t.shape.h>settings.width*t.s));
   if(!t.changed)t.shape=null;
   draw(false);
 }
+function transformGesture(t,a,locked){
+  t.last=a;
+  const dx=a.x-t.start.x,dy=a.y-t.start.y;
+  t.changed=Math.hypot(dx,dy)>1;
+  for(const o of t.objects){
+    const n=t.type==='resize'?stretch(o,t.base,t.handle,dx,dy,board.cam.z,locked):translated(o,dx/board.cam.z,dy/board.cam.z);
+    t.moving.set(o.id,n);
+  }
+  draw(false);
+}
+function selectWithin(t){
+  const z=board.cam.z;
+  let rect=t.rect;
+  if(t.loop){
+    if(t.loop.length<6)return;
+    const b=bounds(Array.from({length:t.loop.length/2},(_,i)=>({x:t.loop[i*2],y:t.loop[i*2+1],w:0,h:0})));
+    rect={...toWorld(b),w:b.w/z,h:b.h/z};
+  }
+  selected=new Set(t.initial);
+  for(const o of index.query(rect,.25/z)){
+    const x=diff(o.x,rect.x),y=diff(o.y,rect.y);
+    if(t.loop){
+      // A coarse reject keeps huge background scenes out of the local test.
+      if(o.w>rect.w*3||o.h>rect.h*3)continue;
+      if(!enclosed(o,t.loop,screen(o),z))continue;
+    }else if(x<0||y<0||x+o.w>rect.w||y+o.h>rect.h)continue;
+    selected.add(o.id);
+  }
+  options();
+}
 scene.onpointermove=e=>{
   const a=point(e),t=gesture;
+  hover=a;
   if(touches.has(e.pointerId))touches.set(e.pointerId,a);
   if(!t){
     cursor();if(!space&&hitPin(a))scene.style.cursor='pointer';
-    if(tool==='select'&&selected.size){const b=bounds(selection()),h=screen(translated(b,b.w,b.h));if(Math.hypot(a.x-h.x,a.y-h.y)<12)scene.style.cursor='nwse-resize'}
+    if(selecting()&&selected.size){
+      const grip=handleAt(a,bounds(selection()));
+      if(grip>=0)scene.style.cursor=['nwse','ns','nesw','ew'][grip%4]+'-resize';
+      else if(selected.has(hit(a)?.id))scene.style.cursor='move';
+    }
     return;
   }
   if(t.type==='pinch'){
@@ -389,20 +522,21 @@ scene.onpointermove=e=>{
   const dx=a.x-t.start.x,dy=a.y-t.start.y,c=board.cam;
   t.changed ||= Math.hypot(dx,dy)>1;
   if(t.type==='pan'){board.cam=translated(t.cam,-dx/c.z,-dy/c.z);draw();return}
-  if(t.type==='shape'){updateShape(t,a,e.ctrlKey);return}
+  if(t.type==='shape'){updateShape(t,a,e.shiftKey);return}
   if(t.type==='ink'){
     const events=e.getCoalescedEvents?.()||[];
     for(const ev of events.length?events:[e]){
-      const q=point(ev);if(Math.hypot(q.x-t.p.at(-2),q.y-t.p.at(-1))>.45)t.p.push(q.x,q.y);
+      const q=point(ev);t.target=q;
+      if(t.brush.trail)advanceTip(t,ev.timeStamp);else addSample(t,q.x,q.y);
     }
+    cursor();
   }else if(t.type==='erase')eraseAt(a);
-  else if(t.type==='move')for(const o of t.objects)t.moving.set(o.id,translated(o,dx/c.z,dy/c.z));
-  else if(t.type==='resize'){
-    const b=t.base,w=b.w*c.z,h=b.h*c.z,len=Math.hypot(w,h);
-    const ratio=clamp(1+(dx*(w/len)+dy*(h/len))/len,.0001,10000);
-    for(const o of t.objects)t.moving.set(o.id,resizeObject(o,b,ratio));
-  }else if(t.type==='marquee'){
-    const p=toWorld(a);t.rect={x:dx<0?p.x:t.p.x,y:dy<0?p.y:t.p.y,w:Math.abs(dx)/c.z,h:Math.abs(dy)/c.z};
+  else if(t.moving)transformGesture(t,a,e.shiftKey);
+  else if(t.type==='marquee'){
+    if(t.loop){if(Math.hypot(a.x-t.loop.at(-2),a.y-t.loop.at(-1))>=1)t.loop.push(a.x,a.y)}
+    else{
+      const p=toWorld(a);t.rect={x:dx<0?p.x:t.p.x,y:dy<0?p.y:t.p.y,w:Math.abs(dx)/c.z,h:Math.abs(dy)/c.z};
+    }
   }
   draw(false);
 };
@@ -410,18 +544,27 @@ function endGesture(cancel=false){
   const t=gesture;if(!t)return;gesture=null;
   if(t.type==='pan'||t.type==='pinch')change();
   else if(!cancel){
-    if(t.type==='ink')commit([[null,create(makeStroke(t.p,settings.width,settings.color,t.origin.x,t.origin.y,t.s))]]);
-    if(t.shape)commit([[null,create(t.shape)]]);
+    if(t.type==='ink'||t.shape){
+      const o=create(t.shape||finishInk(t));selected.clear();
+      if(settings.autoSelect)selected.add(o.id);
+      commit([[null,o]]);
+    }
     if(t.type==='erase')commit([...t.erased].map(id=>[items.get(id),null]));
-    if(t.moving&&t.changed)commit(t.objects.map(o=>[o,t.moving.get(o.id)]));
-    if(t.rect){selected=new Set([...t.initial,...index.query(t.rect).map(o=>o.id)]);options()}
+    if(t.moving&&t.changed){commit(t.objects.map(o=>[o,t.moving.get(o.id)]));options()}
+    if(t.rect||t.loop)selectWithin(t);
   }
   cursor();sync();
 }
 scene.onpointerup=scene.onpointercancel=scene.onlostpointercapture=e=>{
   touches.delete(e.pointerId);
   if(!gesture)return;
-  if(e.type==='pointerup'&&gesture.type==='shape'&&gesture.id===e.pointerId)updateShape(gesture,point(e),e.ctrlKey);
+  if(e.type==='pointerup'&&gesture.id===e.pointerId){
+    const a=point(e);
+    if(gesture.type==='shape')updateShape(gesture,a,e.shiftKey);
+    else if(gesture.type==='ink')gesture.target=a;
+    else if(gesture.moving)transformGesture(gesture,a,e.shiftKey);
+    else if(gesture.type==='marquee')scene.onpointermove(e);
+  }
   if(gesture.type==='pinch'||gesture.id===e.pointerId)endGesture(e.type==='pointercancel');
 };
 scene.ondblclick=e=>{if(tool==='select'){const o=hit(point(e));if(o?.kind==='text')editText(o,o)}};
@@ -445,6 +588,7 @@ async function editText(p,o=null,value=''){
   const text=await form(o?'Edit text':'Add text','Use Enter for a new line and Ctrl+Enter to save.','Write an idea',o?.text??value,'Save text',true);
   if(!text)return;
   const n=textObject(text,o?.x??p.x,o?.y??p.y,o?.size??settings.size,o?.color??settings.color,o?.s??1/board.cam.z);
+  if(o?.sy)n.h=n.h*o.sy/o.s;
   const item=o?{...o,...n}:create(n);commit([[o,item]]);setTool('select');selected.add(item.id);options();draw();
 }
 async function editPin(p,old=null){
@@ -488,17 +632,27 @@ document.ondragover=e=>e.preventDefault();
 document.ondrop=e=>{e.preventDefault();if(!dialog.open&&!loading)addFiles(e.dataTransfer.files)};
 
 
-const tools=[['select','Select and move (V)'],['pan','Pan (H or hold Space)'],['pen','Draw (P)'],['line','Line (L) · Ctrl snaps to 45°'],['rect','Rectangle (R) · Ctrl for square'],['ellipse','Ellipse (O) · Ctrl for circle'],['eraser','Erase strokes and shapes (E)'],['text','Text (T)'],['image','Add images (I)'],['comment','Pin feedback (C)']];
+const tools=[['select','Box select and move (V)'],['lasso','Lasso selection (A)'],['pan','Pan (H or hold Space)'],['pen','Draw (P)'],['line','Line (L) · Shift snaps to 45°'],['rect','Rectangle (R) · Shift for square'],['ellipse','Ellipse (O) · Shift for circle'],['eraser','Erase strokes and shapes (E)'],['text','Text (T)'],['image','Add images (I)'],['comment','Pin feedback (C)']];
 for(const [id,name] of tools){
   if(id==='pen'||id==='comment')$('tools').append(document.createElement('i'));
   btn($('tools'),name,()=>setTool(id),id).id='tool-'+id;
 }
+const fold=btn($('tools'),'Hide toolbar',()=>{settings.folded=!settings.folded;foldTools();change()},'fold');
+fold.id='fold';
+function foldTools(){
+  main.classList.toggle('folded',settings.folded);
+  fold.innerHTML=svg(settings.folded?'unfold':'fold',18);
+  fold.title=settings.folded?'Show toolbar':'Hide toolbar';fold.setAttribute('aria-label',fold.title);
+  fold.setAttribute('aria-expanded',!settings.folded);
+}
 function setTool(id){
   if(gesture)return;
   if(id==='image')return $('files').click();
-  tool=id;selected.clear();
+  const keep=selecting()&&['lasso','select'].includes(id);
+  tool=id;if(!keep)selected.clear();
+  if(tool!=='pen'&&drawer==='brush')panel('');
   for(const [k] of tools)$('tool-'+k).setAttribute('aria-pressed',id===k);
-  $('hint').textContent=({select:'Drag to select  ·  Shift + click to add',line:'Hold Ctrl to snap to 45° angles',rect:'Hold Ctrl to draw a square',ellipse:'Hold Ctrl to draw a circle',comment:'Click a detail to pin feedback',eraser:'Drag over ink or outlines to erase',text:'Click to add or edit text',pan:'Drag to pan  ·  Scroll to zoom'})[id]||'Space + drag to pan  ·  Scroll to zoom';
+  $('hint').textContent=({select:'Drag to select  ·  Shift locks proportions',lasso:'Loop around objects  ·  Shift to add',line:'Hold Shift to snap to 45° angles',rect:'Hold Shift to draw a square',ellipse:'Hold Shift to draw a circle',comment:'Click a detail to pin feedback',eraser:'Drag over ink or outlines to erase',text:'Click to add or edit text',pan:'Drag to pan  ·  Scroll to zoom'})[id]||(settings.autoSelect?'Alt + drag moves the last stroke  ·  Space pans':'Space + drag to pan  ·  Scroll to zoom');
   cursor();options();sync();
 }
 function colorPicker(root,value,choices,onPick){
@@ -514,15 +668,20 @@ function slider(root,name,value,min,max,step,unit,fn){
   Object.assign(inp,{type:'range',min,max,step,value,title:name});inp.setAttribute('aria-label',name);
   out.textContent=value+unit;inp.oninput=()=>{out.textContent=inp.value+unit;fn(+inp.value)};
   root.append(inp,out);
+  return inp;
 }
 function options(){
   const root=$('options');root.replaceChildren();
   if(tool==='pen'||tool==='text'||isShape(tool)){
-    colorPicker(root,settings.color,colors,c=>{settings.color=c;change();options()});
+    colorPicker(root,settings.color,colors,c=>{settings.color=c;change();options();refreshBrush()});
     root.append(document.createElement('i'));
-    if(tool!=='text')slider(root,'Stroke width at current zoom',settings.width,1,32,1,' px',v=>{settings.width=v;change()});
+    if(tool!=='text')slider(root,'Brush size ([ and ] or Ctrl + wheel)',settings.width,1,128,1,' px',v=>{settings.width=v;refreshBrush();change()});
     else slider(root,'Text size at current zoom',settings.size,10,96,1,' px',v=>{settings.size=v;change()});
-  }else if(tool==='select'&&selected.size){
+    if(tool==='pen'){
+      const b=btn(root,'Brush',()=>panel(drawer==='brush'?'':'brush'),'brush','label');
+      b.id='brushOptions';b.title='Brush smoothing and spacing (B)';b.setAttribute('aria-pressed',drawer==='brush');
+    }
+  }else if(selecting()&&selected.size){
     const sel=selection();
     if(sel.length===1&&sel[0].kind==='text')btn(root,'Edit text',()=>editText(sel[0],sel[0]),'text');
     if(sel.some(o=>o.color))colorPicker(root,sel[0].color||colors[0],colors.slice(0,4),c=>{commit(sel.filter(o=>o.color).map(o=>[o,{...o,color:c}]));options()});
@@ -537,6 +696,8 @@ function heading(title){
 }
 function panel(name){
   drawer=name;side.hidden=!name;main.classList.toggle('drawer',!!name);
+  $('brushOptions')?.setAttribute('aria-pressed',name==='brush');
+  if(name==='brush')brushPanel();
   for(const k of ['boards','settings','tasks','help'])$(k).setAttribute('aria-pressed',name===k);
   if(name==='boards')libraryPanel();
   if(name==='settings')preferences();
@@ -563,14 +724,83 @@ function libraryPanel(){
   body.append(document.createElement('hr'));
   btn(body,'Explore a sample sketch',example,'compass','list label');
 }
+function toggle(root,label,key,detail){
+  const l=document.createElement('label');l.className='toggle';
+  const check=document.createElement('input');check.type='checkbox';check.checked=settings[key];check.id=key;
+  l.append(label,check);root.append(l);
+  check.onchange=()=>{settings[key]=check.checked;change();if(key==='autoSelect'&&brushTool())setTool(tool)};
+  root.insertAdjacentHTML('beforeend','<p>'+detail+'</p>');
+}
+function segment(root,values,active,choose){
+  for(const [id,label] of values){
+    const b=btn(root,label,()=>{
+      for(const child of root.children)child.setAttribute('aria-pressed',child===b);
+      choose(id);
+    });
+    b.setAttribute('aria-pressed',id===active);
+  }
+}
+function refreshBrush(){
+  const canvas=$('brushPreview');if(!canvas)return;
+  const g=canvas.getContext('2d'),w=canvas.width/2,h=canvas.height/2;
+  g.setTransform(2,0,0,2,0,0);
+  g.fillStyle=board.bg;g.fillRect(0,0,w,h);
+  const p=[];
+  for(let i=0;i<=140;i++){
+    const t=i/140;
+    p.push(18+t*(w-36),h/2+Math.sin(t*6.28)*22+Math.sin(t*95)*2.2);
+  }
+  drawInk(g,smoothInk(p,settings.smoothing),settings);
+  $('brushSize').value=settings.width;$('brushSize').nextElementSibling.textContent=settings.width+' px';
+}
+function brushPanel(){
+  const body=heading('Brush');
+  body.innerHTML='<canvas id="brushPreview" width="556" height="190" aria-label="Sample stroke"></canvas>';
+  function control(label,key,min,max,unit,explanation){
+    const title=document.createElement('h3');title.textContent=label;body.append(title);
+    const row=document.createElement('div');row.className='row range';body.append(row);
+    const range=slider(row,label,settings[key],min,max,1,unit,v=>{
+      settings[key]=v;
+      if(key==='width'){
+        const r=$('options').querySelector('input[type="range"]');
+        if(r){r.value=v;r.nextElementSibling.textContent=v+' px'}
+      }
+      refreshBrush();change();
+    });
+    range.id=key==='width'?'brushSize':key;
+    body.insertAdjacentHTML('beforeend','<p>'+explanation+'</p>');
+  }
+  control('Size','width',1,128,' px','Use [ and ] or Ctrl + scroll on the canvas.');
+  control('Smoothing','smoothing',0,100,'%','Higher values soften wobbles and round corners.');
+  toggle(body,'Trailing tip','trail','Add a slight delay so the pen follows your hand. Turn off for an immediate response.');
+  control('Spacing','spacing',1,400,'%','Distance between marks as a percentage of brush size. Use 1% for solid ink or over 100% for dots.');
+  btn(body,'Reset brush',()=>{Object.assign(settings,{width:3,smoothing:35,spacing:1,trail:false});options();brushPanel();change()},'undo','label list');
+  refreshBrush();
+}
 function preferences(){
   const body=heading('Settings');
-  body.innerHTML='<h3>Canvas color</h3><div class="row"></div><p>Choose a background for this board.</p><h3>Grid texture</h3><div class="segment"></div><p>Grid spacing adapts as you zoom.</p><hr><h3>Interface size</h3><div class="row"></div><p>Controls scale to fit smaller windows.</p><h3>Local storage</h3><p>Boards save automatically on this PC. A backup includes all boards, feedback and original images.</p>';
-  colorPicker(body.querySelector('.row'),board.bg,['#f8f8f4','#ffffff','#f7edda','#e6f2eb','#e8eff9','#26363d','#191d26'],c=>{board.bg=c;change();preferences();sync()});
-  for(const [id,label] of [['none','Plain'],['dots','Dots'],['lines','Lines']]){
-    const b=btn(body.querySelector('.segment'),label,()=>{board.grid=id;change();preferences();draw()});b.setAttribute('aria-pressed',board.grid===id);
+
+  body.innerHTML='<h3>Canvas color</h3><div id="background" class="row"></div><h3>Grid texture</h3><div id="texture" class="segment"></div><h3>Grid color</h3><div id="gridColors" class="row"></div><p>Auto adjusts the grid to the background.</p><hr><h3>Interface size</h3><div id="scaleRow" class="row range"></div><p>Release the slider to apply. Controls fit the available window.</p><hr><h3>Lasso outline</h3><div id="outlineMode" class="segment"></div><p>Both modes select only whole objects inside the loop.</p>';
+  function pickGrid(){
+    const r=$('gridColors');r.replaceChildren();
+    btn(r,'Auto',()=>{delete board.gridColor;pickGrid();change();draw()}).setAttribute('aria-pressed',!board.gridColor);
+    colorPicker(r,board.gridColor||'#87908a',['#243645','#ffffff','#168871','#3977d3','#cc4774'],c=>{board.gridColor=c;pickGrid();change();draw()});
+    if(!board.gridColor)r.querySelector('.color').classList.remove('chosen');
   }
-  slider(body.querySelectorAll('.row')[1],'Interface size',Math.round(settings.scale*100),85,140,5,'%',v=>{settings.scale=v/100;resize();change()});
+  function pickBackground(){
+    const r=$('background');r.replaceChildren();
+    colorPicker(r,board.bg,['#f8f8f4','#ffffff','#f7edda','#e6f2eb','#e8eff9','#26363d','#191d26'],c=>{board.bg=c;pickBackground();change();sync()});
+  }
+  pickBackground();pickGrid();
+  segment($('texture'),[['none','Plain'],['dots','Dots'],['lines','Lines']],board.grid,id=>{board.grid=id;change();draw()});
+  segment($('outlineMode'),[['contour','Follow artwork'],['box','Rectangle']],settings.lasso,id=>{settings.lasso=id;change();draw(false)});
+  // While dragging only the value changes. A native change event commits
+  // after release, so zoom can never move the track under the pointer.
+  const scale=slider($('scaleRow'),'Interface size',Math.round(settings.scale*100),85,140,5,'%',()=>{});
+  scale.onchange=()=>{settings.scale=Number(scale.value)/100;resize();change();scale.scrollIntoView({block:'nearest'})};
+  toggle(body,'Select new strokes','autoSelect','Hold Alt and drag with a drawing tool to move the latest stroke or shape.');
+  btn(body,'Brush settings',()=>{setTool('pen');panel('brush')},'brush','list label');
+  body.insertAdjacentHTML('beforeend','<hr><h3>Local storage</h3><p>Boards save automatically on this PC. A backup includes all boards, feedback and original images.</p>');
   btn(body,'Back up all boards',async()=>{await flush();if(await call('backup'))tell('Backup saved')},'save','list label');
   body.insertAdjacentHTML('beforeend','<hr><p>Parallax '+version+' &nbsp; · &nbsp; Windows</p>');
 }
@@ -599,9 +829,9 @@ function feedback(){
 function help(){
   const body=heading('Shortcuts & tips');
   body.innerHTML='<p>Pen and text sizes follow the current zoom. Zoom in first to draw smaller details.</p><hr><div class="tips"></div>';
-  for(const [k,t] of [['P / E','Pen / erase ink or shapes'],['L / R / O','Line / rectangle / ellipse'],['Ctrl + drag','Snap a line to 45°, draw a square or circle'],['V / H','Select / pan'],['T / I','Text / import images'],['C / F','Pin / view feedback'],['Space + drag','Pan with any tool'],['Scroll / pinch','Zoom at your pointer'],['0 or Home','Fit the whole board'],['1','Actual size'],['Ctrl + V','Paste an image or text'],['Ctrl + Z / Y','Undo / redo'],['Ctrl + A / D','Select all / duplicate'],['Del','Remove selection'],['Arrows','Nudge selection or pan'],['Esc','Cancel or close panel']])
+  for(const [k,t] of [['P / E','Pen / erase ink or shapes'],['L / R / O','Line / rectangle / ellipse'],['Shift + drag','Lock proportions or snap a line'],['V / A','Box select / lasso'],['H','Pan'],['Alt + drag','Move the last stroke'],['B','Brush settings'],['[ / ]','Decrease / increase brush size'],['Ctrl + scroll','Change brush size'],['T / I','Text / import images'],['C / F','Pin / view feedback'],['Space + drag','Pan with any tool'],['Scroll / pinch','Zoom at your pointer'],['0 or Home','Fit the whole board'],['1','Actual size'],['Ctrl + V','Paste an image or text'],['Ctrl + Z / Y','Undo / redo'],['Ctrl + A / D','Select all / duplicate'],['Del','Remove selection'],['Arrows','Nudge selection or pan'],['Esc','Cancel or close panel']])
     body.lastChild.insertAdjacentHTML('beforeend','<kbd>'+k+'</kbd><span>'+t+'</span>');
-  body.insertAdjacentHTML('beforeend','<hr><p>Drag to select several pieces. Drag the bottom-right handle to resize. Double-click text to edit it.</p>');
+  body.insertAdjacentHTML('beforeend','<hr><p>Enclose whole objects to select them. Drag an edge or corner to resize. Shift keeps proportions. Double-click text to edit it.</p>');
   btn(body,'Open a sample board',example,'compass','list label');
 }
 function sharing(){
@@ -709,15 +939,25 @@ $('saved').onclick=()=>modified?flush():tell('Saved locally on this PC');
 $('undo').onclick=()=>undo();$('redo').onclick=()=>undo(true);
 $('in').onclick=()=>zoom(1.5);$('out').onclick=()=>zoom(1/1.5);
 $('percent').onclick=()=>zoom(1/board.cam.z);$('fit').onclick=fit;
-window.onblur=()=>{space=false;if(gesture)endGesture();if(board)flush().catch(()=>{})};
+window.onblur=()=>{space=alt=false;hover=null;cursor();if(gesture)endGesture();if(board)flush().catch(()=>{})};
+function constrain(locked){
+  if(gesture?.type==='shape')updateShape(gesture,gesture.last,locked);
+  if(gesture?.type==='resize')transformGesture(gesture,gesture.last,locked);
+}
 window.onkeyup=e=>{
   if(e.code==='Space'){space=false;cursor()}
-  if(e.key==='Control'&&gesture?.type==='shape')updateShape(gesture,gesture.last,false);
+  if(e.key==='Shift')constrain(false);
+  if(['AltLeft','AltRight'].includes(e.code)||e.key==='Alt'){alt=false;cursor();draw(false)}
 };
 window.onkeydown=e=>{
-  if(loading||dialog.open||e.altKey)return;
+  if(loading||dialog.open)return;
   const k=e.key.toLowerCase(),ctrl=e.ctrlKey;
-  if(k==='control'&&gesture?.type==='shape')updateShape(gesture,gesture.last,true);
+  if(['AltLeft','AltRight'].includes(e.code)||k==='alt'){
+    alt=true;cursor();draw(false);if(brushTool())e.preventDefault();return;
+  }
+  if(e.altKey)return;
+  if(k==='shift')constrain(true);
+  if(!gesture&&!ctrl&&(k==='['||k===']')&&brushTool()){e.preventDefault();changeWidth(k==='['?-1:1);return}
   if((k==='home'||k==='0')&&!ctrl&&e.target.tagName!=='INPUT'){e.preventDefault();fit();return}
   if(k==='escape'){
     if(gesture)endGesture(true);else if(drawer)panel('');else setTool('select');return;
@@ -736,7 +976,8 @@ window.onkeydown=e=>{
   }else if(k===' '){
     if(e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return;
     space=true;cursor();
-  }else if(['v','h','p','e','t','i','c','l','r','o'].includes(k))setTool(({v:'select',h:'pan',p:'pen',e:'eraser',t:'text',i:'image',c:'comment',l:'line',r:'rect',o:'ellipse'})[k]);
+  }else if(['v','h','p','e','t','i','c','l','r','o','a'].includes(k))setTool(({v:'select',a:'lasso',h:'pan',p:'pen',e:'eraser',t:'text',i:'image',c:'comment',l:'line',r:'rect',o:'ellipse'})[k]);
+  else if(k==='b'){if(tool!=='pen')setTool('pen');panel(drawer==='brush'?'':'brush')}
   else if(k==='?')$('help').click();
   else if(k==='f')$('tasks').click();
   else if(k==='delete'||k==='backspace')remove();
@@ -746,7 +987,7 @@ window.onkeydown=e=>{
   else if(k.startsWith('arrow')){
     const step=(e.shiftKey?10:1)*(selected.size?1:32)/board.cam.z;
     const dx=(k==='arrowleft'?-1:k==='arrowright'?1:0)*step,dy=(k==='arrowup'?-1:k==='arrowdown'?1:0)*step;
-    if(selected.size)commit(selection().map(o=>[o,translated(o,dx,dy)]));
+    if(selected.size){commit(selection().map(o=>[o,translated(o,dx,dy)]));options()}
     else{board.cam=translated(board.cam,dx,dy);change();draw()}
   }else return;
   e.preventDefault();
@@ -795,6 +1036,13 @@ async function selfTest(){
     const photo=[...items.values()].find(o=>o.kind==='image');
     await imageFor(photo.key).decode();
     check(imageFor(photo.key).naturalWidth===50,'referenced image survived restart');
+    const practice=boards.find(b=>b.name==='Brush checks');
+    if(practice){
+      await openBoard(practice.id);
+      check(board.gridColor==='#3977d3'&&settings.lasso==='box'&&settings.folded&&settings.trail&&settings.spacing===180,'brush, grid, selection and toolbar preferences survive restart');
+      check([...items.values()].some(o=>o.spacing===180)&&[...items.values()].some(o=>o.sy!==undefined&&o.sy!==o.s),'stamped ink and nonuniform scaling survive restart');
+      fold.click();Object.assign(settings,{trail:false,spacing:1,lasso:'contour',width:3,smoothing:35});change();await flush();
+    }
     const deep=boards.find(b=>b.name==='Nested scenes');
     if(deep){
       await openBoard(deep.id);
@@ -837,22 +1085,22 @@ async function selfTest(){
   const restored=await call('backupTest',board.id);
   check(restored.items.length===4&&restored.id===board.id,'backup opens independently');
   await openBoard('',newBoard('Nested scenes'));
-  const dragShape=(k,x,y,dx,dy,ctrlKey)=>{
+  const dragShape=(k,x,y,dx,dy,shiftKey)=>{
     setTool(k);
-    dispatch('down',x,y,{ctrlKey});dispatch('move',x+dx,y+dy,{ctrlKey});dispatch('up',x+dx,y+dy,{ctrlKey});
+    dispatch('down',x,y,{shiftKey});dispatch('move',x+dx,y+dy,{shiftKey});dispatch('up',x+dx,y+dy,{shiftKey});
     return [...items.values()].at(-1);
   };
   const rect=dragShape('rect',190,160,110,85,true);
-  check(rect.w===rect.h&&hit({x:190,y:180})===rect&&!hit({x:220,y:220}),'Ctrl square with an open interior');
+  check(rect.w===rect.h&&hit({x:190,y:180})===rect&&!hit({x:220,y:220}),'Shift square with an open interior');
   const line=dragShape('line',395,205,130,9,true);
-  check(line.h===settings.width,'Ctrl line snap');
+  check(line.h===settings.width,'Shift line snap');
   const oval=dragShape('ellipse',600,160,185,110,false);
   check(oval.w>oval.h,'free ellipse');
   setTool('rect');dispatch('down',320,320);dispatch('move',400,380);
-  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Control',ctrlKey:true}));
-  check(gesture.shape.w===gesture.shape.h,'pressing Ctrl while drawing immediately constrains the preview');
-  window.dispatchEvent(new KeyboardEvent('keyup',{key:'Control'}));
-  check(gesture.shape.w!==gesture.shape.h,'releasing Ctrl restores the free preview');
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift',shiftKey:true}));
+  check(gesture.shape.w===gesture.shape.h,'pressing Shift while drawing immediately constrains the preview');
+  window.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift'}));
+  check(gesture.shape.w!==gesture.shape.h,'releasing Shift restores the free preview');
   endGesture(true);
   await capture('shapes');
   undo();undo();undo();
@@ -860,7 +1108,7 @@ async function selfTest(){
   for(let i=0;i<20;i++){
     zoom(100,{x:W/2+4,y:H/2+4});
     const o=dragShape('ellipse',W/2-80,H/2-80,160,120,true);
-    if(o.w!==o.h)throw Error('Ctrl circle failed');
+    if(o.w!==o.h)throw Error('Shift circle failed');
     render();ctx.getImageData(0,0,1,1);
   }
   check(items.size===20&&!!hit({x:W/2,y:H/2-80}),'draw inside 20 nested circles at successive 100× scales');
@@ -874,6 +1122,7 @@ async function selfTest(){
   check(hit({x:267,y:222})?.kind==='ink','move ink at maximum zoom');
   undo();undo();board.cam=savedView;change();
   await flush();
+  await drawingChecks(dispatch,check,capture);
   scene.setPointerCapture=capturePointer;
   await example();await capture('demo');
   focusPin(board.pins[1]);await capture('detail');
@@ -903,5 +1152,68 @@ async function selfTest(){
   }
   times.sort((a,b)=>a-b);
   results.push('30,000 strokes, '+visible(board.cam,W,H).length+' visible. Median render and pixel read '+times[30].toFixed(2)+' ms. 95th percentile '+times[56].toFixed(2)+' ms.');
-  board=original;await call('result',results.join('\n'));
+  board=original;
+  Object.assign(settings,{folded:true,lasso:'box',trail:true,spacing:180});
+  change();await flush();await call('result',results.join('\n'));
+}
+async function drawingChecks(dispatch,check,capture){
+  await openBoard('',newBoard('Brush checks'));
+  const key=k=>window.dispatchEvent(new KeyboardEvent('keydown',{key:k,cancelable:true}));
+  const drag=(x,y,u,v,mod={})=>{
+    dispatch('down',x,y,mod);dispatch('move',u,v,mod);dispatch('up',u,v,mod);
+  };
+  key(']');check(settings.width===4,'bracket increases brush size');key('[');
+  scene.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:-120,cancelable:true}));
+  check(settings.width===4&&board.cam.z===1,'Ctrl wheel changes size without changing zoom');
+  key('b');
+  const adjust=(id,n)=>{const el=$(id);el.value=n;el.dispatchEvent(new Event('input'))};
+  adjust('brushSize',12);adjust('spacing',180);adjust('smoothing',65);
+  drag(220,180,500,180);
+  const dots=selection()[0];
+  check(dots?.spacing===180&&dotList(dots).length>20,'evenly spaced pen marks and automatic selection');
+  check(hit({x:220,y:180})===dots&&!hit({x:230.8,y:180}),'dotted gaps stay transparent for hit testing');
+  dispatch('move',525,205);
+  check(!$('tip').hidden&&$('tip').style.width==='12px','opaque brush ring matches size');
+  await capture('brush');
+  $('trail').click();
+  drag(220,180,320,270);
+  const latest=selection()[0];
+  check(items.size===2&&items.get(dots.id)===dots&&latest!==dots,'overlapping strokes draw normally');
+  drag(270,225,300,245,{altKey:true});
+  check(items.size===2&&diff(items.get(latest.id).x,latest.x)===30&&items.get(dots.id)===dots,'Alt moves only the latest stroke');
+  panel('');setTool('rect');
+  drag(210,330,275,395);drag(350,330,415,395);drag(490,330,555,395);
+  setTool('lasso');
+  const loop=[[181,282],[580,282],[580,425],[457,425],[457,308],[310,308],[310,425],[181,425],[181,282]];
+  loop.forEach(([x,y],i)=>dispatch(!i?'down':i===loop.length-1?'up':'move',x,y));
+  check(selected.size===2&&selection().every(o=>o.kind==='rect')&&!selected.has(hit({x:350,y:360}).id),'concave lasso leaves the middle object unselected');
+  await capture('lasso');
+  panel('settings');
+  const before=[...selected].join();
+  $('outlineMode').lastChild.click();
+  check(settings.lasso==='box'&&before===[...selected].join(),'rectangle outline keeps exact lasso selection');
+  const slider=$('scaleRow').querySelector('input');
+  const oldWidth=slider.getBoundingClientRect().width;
+  slider.value='120';slider.dispatchEvent(new Event('input'));
+  check(settings.scale===1&&slider.getBoundingClientRect().width===oldWidth,'interface size stays fixed until release');
+  slider.dispatchEvent(new Event('change'));check(settings.scale===1.2,'scale commits on release');
+  slider.value='100';slider.dispatchEvent(new Event('change'));
+  $('gridColors').querySelector('[title="#3977d3"]').click();
+  panel('');setTool('select');selected.clear();
+  drag(175,300,450,420);
+  check(selected.size===2,'box selects enclosed items');
+  const b=bounds(selection()),east=gripPoints(b)[3];
+  drag(east.x,east.y,east.x+60,east.y);
+  const wider=bounds(selection());
+  check(Math.abs(wider.w-b.w-60)<.01&&wider.h===b.h,'side handle stretches a group on one axis');
+  const nw=gripPoints(wider)[0];
+  drag(nw.x,nw.y,nw.x-42,nw.y-12,{shiftKey:true});
+  const locked=bounds(selection());
+  check(Math.abs(locked.w/locked.h-wider.w/wider.h)<1e-6,'Shift corner resize locks group proportions');
+  undo();check(Math.abs(bounds([...items.values()].filter(o=>o.kind==='rect').slice(0,1)).h-77)<.01,'undo group scaling');
+  fold.click();check(main.classList.contains('folded')&&fold.getBoundingClientRect().width>0,'folded toolbar keeps its reveal button');
+  await capture('folded');
+  await flush();
+  fold.click();Object.assign(settings,{width:3,smoothing:35,spacing:1,trail:false,lasso:'contour'});
+  change();await flush();hover=null;cursor();
 }

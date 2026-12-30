@@ -59,7 +59,20 @@ function ellipseDistance(x,y,a,b){
   return Math.hypot(a*Math.cos(lo)-x,b*Math.sin(lo)-y);
 }
 function localDistance(o,cx,cy,reach){
-  const r=o.width/2,w=Math.max(0,o.w/o.s-2*r),h=Math.max(0,o.h/o.s-2*r);
+  const r=o.width/2,w=Math.max(0,o.w/o.s-2*r),h=Math.max(0,o.h/(o.sy??o.s)-2*r);
+  if(o.spacing>1){
+    const dots=dotList(o),near=[];
+    for(let i=0;i<dots.length;i+=2){
+      const d=Math.hypot(cx-dots[i],cy-dots[i+1])-r;
+      if(d< -reach)return ()=>-Infinity;
+      if(d<=reach)near.push(dots[i],dots[i+1]);
+    }
+    return (x,y)=>{
+      let best=Infinity;
+      for(let i=0;i<near.length;i+=2)best=Math.min(best,Math.hypot(x-near[i],y-near[i+1]));
+      return best-r;
+    };
+  }
   if(o.kind==='line')return (x,y)=>lineDistance(x-r,o.flip?r+h-y:y-r,w,h)-r;
   if(o.kind==='rect')return (x,y)=>Math.abs(Math.max(Math.abs(x-r-w/2)-w/2,Math.abs(y-r-h/2)-h/2))-r;
   if(o.kind==='ellipse')return (x,y)=>ellipseDistance(x-r-w/2,y-r-h/2,w/2,h/2)-r;
@@ -101,8 +114,14 @@ function paintClippedInk(g,o,cx,cy,z,w,h){
   g.stroke(path);g.restore();
 }
 function paintLarge(g,o,c,w,h){
-  const z=o.s*c.z,cx=diff(c.x,o.x)/o.s,cy=diff(c.y,o.y)/o.s;
-  if(o.kind==='ink'&&o.p.length>2&&o.width*z<=4096)return paintClippedInk(g,o,cx,cy,z,w,h);
+  const aspect=(o.sy??o.s)/o.s;
+  g.save();g.scale(1,aspect);
+  paintLargeLocal(g,o,c,w,h/aspect);
+  g.restore();
+}
+function paintLargeLocal(g,o,c,w,h){
+  const z=o.s*c.z,cx=diff(c.x,o.x)/o.s,cy=diff(c.y,o.y)/(o.sy??o.s);
+  if(o.kind==='ink'&&!(o.spacing>1)&&o.p.length>2&&o.width*z<=4096)return paintClippedInk(g,o,cx,cy,z,w,h);
   const radius=Math.hypot(w,h)/2+2;
   const distance=localDistance(o,cx,cy,radius/z);
   const center=distance(cx,cy)*z;

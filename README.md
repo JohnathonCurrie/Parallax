@@ -8,14 +8,24 @@ A local Windows sketchbook for drawings, reference photos and feedback. Use the 
 
 [Download Parallax.exe for Windows x64](https://github.com/JohnathonCurrie/Parallax/releases/latest/download/Parallax.exe) and run it. The app includes its .NET runtime and uses Microsoft Edge WebView2 Runtime. It runs in its own window and does not use any of your browser tabs.
 
-- Draw immediately with the pen. Use the color buttons and width slider above the canvas.
-- Press **L** for a line, **R** for a rectangle or **O** for an ellipse. Hold **Ctrl** while dragging to snap a line to the nearest 45° angle, draw a square or draw a circle. Press or release Ctrl during a drag to preview either result.
+- Draw immediately with the pen. The cursor ring shows the size of the brush on the board. Open **Brush** or press **B** to try smoothing, spacing and the optional trailing tip on a sample curve.
+- Press **L** for a line, **R** for a rectangle or **O** for an ellipse. Hold **Shift** while dragging to snap a line to the nearest 45° angle, draw a square or draw a circle. Press or release Shift during a drag to preview either result.
 - Shapes are editable vector outlines. Draw inside them with **P**, or select the outline with **V** to move, resize or recolor it. The interior stays open for other artwork.
 - Hold **Space** and drag to move around. The wheel zooms at the pointer. A middle or right drag pans too.
 - Click **Fit board** or press **Home** or **0** to recover the overview from any depth. Click the zoom number or press **1** to restore 100% at the current center. Zoom labels such as **4.9M×** show magnification at large scales.
 - Choose **Explore a sample sketch** to open The tideblade on a separate board. Click pin **2** to jump into the lighthouse in the gem. Press **0** to fit the whole drawing again.
-- Open the board name at the top left to create, rename or switch boards. Settings has per-board colors, plain, dotted and lined backgrounds, control scaling and a library backup.
-- Paste images, drop image files or use **I**. Press **V** to select. Drag around a group, Shift-click to add or remove items, and drag the bottom-right square to resize. Double-click text with the selection tool to edit it.
+- Open the board name at the top left to create, rename or switch boards. Settings has per-board canvas and grid colors, plain, dotted and lined backgrounds, interface scaling and a library backup. The interface resizes when you release the slider.
+- Paste images, drop image files or use **I**. Double-click text with the selection tool to edit it. The narrow arrow attached to the toolbar hides or shows the drawing controls.
+
+## Pen and selection
+
+**Smoothing** reduces little wobbles while keeping the start and end of the stroke under the pointer. Try 35% to start. Leave **Trailing tip** off for immediate drawing, or turn it on for a short follow delay. **Spacing** measures the distance between brush marks relative to their diameter. At 1% the line is continuous. Try 180% for separated dots. Zooming in preserves the spacing.
+
+**Select new strokes** is on by default. While using the pen or shape tools, hold either **Alt** key and drag to move the last stroke or shape. Drawing over it normally creates another object.
+
+Press **V** and drag from empty space for a box selection, or **A** and draw a loop with the lasso. Both select whole objects. A crossing stroke stays intact. Shift-click to add or remove items. Drag selected artwork to move it. Drag any of the eight handles to stretch the selection, or hold **Shift** to preserve its proportions. **Settings → Lasso outline** switches between the artwork contour and a rectangular frame without changing which objects are selected.
+
+To find the app in Windows Search, place a shortcut to Parallax.exe in your Start menu. For a source build, run `./tools/start-menu.ps1` after publishing locally to register the executable for your Windows account.
 
 ## Discuss one detail in a chat
 
@@ -35,8 +45,12 @@ Parallax does not read other apps, send messages or synchronize with a chat acco
 | --- | --- |
 | P, E | Draw, erase whole strokes or shape outlines |
 | L, R, O | Line, rectangle, ellipse |
-| Ctrl while drawing a shape | Snap in 45° steps, square, circle |
-| V, H | Select, pan |
+| Shift while drawing a shape | Snap in 45° steps, square, circle |
+| B | Brush settings |
+| [ / ] or Ctrl + wheel | Decrease or increase brush size |
+| Alt + drag | Move the newest stroke or shape |
+| V, A, H | Box selection, lasso, pan |
+| Shift + resize | Keep proportions |
 | T, I | Text, images |
 | C, F | Add feedback, open feedback |
 | 0 or Home, 1 | Fit board, reset zoom |
@@ -68,7 +82,7 @@ The active board's object data resides in memory. Large numbers of visible items
 Use Windows x64, .NET SDK 10, Node.js for the geometry tests, and WebView2 Runtime.
 
 ```powershell
-node --test tests/geometry.test.js
+node --test tests/geometry.test.js tests/drawing.test.js
 dotnet publish -c Release -o dist
 ./tools/smoke.ps1 -Executable './bin/Release/net10.0-windows/win-x64/Parallax.exe'
 ./tools/smoke.ps1
