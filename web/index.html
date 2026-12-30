@@ -6,6 +6,7 @@
 <title>Parallax</title>
 <link rel="stylesheet" href="style.css">
 <script src="geometry.js" defer></script>
+<script src="vector.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -37,7 +38,7 @@
    <button data-icon="minus" id="out" title="Zoom out (-)"></button>
    <button id="percent" title="Reset to 100% (1)">100%</button>
    <button data-icon="plus" id="in" title="Zoom in (+)"></button><i></i>
-   <button data-icon="fit" id="fit" title="Fit everything (0)"></button>
+   <button id="fit" title="Fit everything (0 or Home)" aria-label="Fit board"><span data-icon="fit"></span><span class="fit-label">Fit board</span></button>
   </div>
   <aside hidden></aside>
   <div id="toast" role="status" hidden></div>

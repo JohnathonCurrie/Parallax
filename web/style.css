@@ -53,7 +53,7 @@ input[type=range]{accent-color:var(--accent);cursor:pointer}
 output{font-variant-numeric:tabular-nums;font-size:13px;min-width:36px;text-align:center}
 #guide{left:18px;bottom:17px;gap:9px;border-radius:11px;padding:2px 13px 2px 2px;font-size:12px;color:#556465}
 #zoom{right:calc(18px + var(--right));bottom:17px;padding:3px 5px;gap:1px;border-radius:11px}
-#percent{width:85px;font-size:13px;font-variant-numeric:tabular-nums;padding:0}
+#percent{width:93px;font-size:13px;font-variant-numeric:tabular-nums;padding:0}
 #welcome{left:50%;top:48%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;color:var(--welcome,#233b3c)}
 #welcome h1{font-size:31px;letter-spacing:-1.3px;line-height:1.2;margin:8px 0;font-weight:650}
 #welcome p{opacity:.82;margin:10px 0 23px;font-size:15px}
@@ -126,3 +126,10 @@ body.tight #tools button{height:34px;width:34px}
 body.tight header{gap:0;padding-left:7px}
 body.tight header i{margin:0 2px}
 body.tight #min,body.tight #max,body.tight #close{width:35px}
+body.short #tools{top:calc(50% - 16px);gap:2px;padding:4px}
+body.short #tools button{height:clamp(28px,7vh,35px);width:35px}
+body.short #tools i{margin:0 auto}
+body.short #guide{left:66px;bottom:10px}
+body.short .drawer #guide{display:none}
+#fit{font-size:13px}
+body.tight .drawer .fit-label{display:none}

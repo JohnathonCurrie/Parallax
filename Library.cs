@@ -52,7 +52,7 @@ sealed class Library : IDisposable
     static byte[] Pack(string s)
     {
         using var m=new MemoryStream();
-        using(var b=new BrotliStream(m,CompressionLevel.Fastest,true)) b.Write(Encoding.UTF8.GetBytes(s));
+        using(var b=new BrotliStream(m,CompressionLevel.Optimal,true)) b.Write(Encoding.UTF8.GetBytes(s));
         return m.ToArray();
     }
     static string Unpack(Stream s)

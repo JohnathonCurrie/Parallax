@@ -9,7 +9,10 @@ A local Windows sketchbook for drawings, reference photos and feedback. Use the 
 [Download Parallax.exe for Windows x64](https://github.com/JohnathonCurrie/Parallax/releases/latest/download/Parallax.exe) and run it. The app includes its .NET runtime and uses Microsoft Edge WebView2 Runtime. It runs in its own window and does not use any of your browser tabs.
 
 - Draw immediately with the pen. Use the color buttons and width slider above the canvas.
+- Press **L** for a line, **R** for a rectangle or **O** for an ellipse. Hold **Ctrl** while dragging to snap a line to the nearest 45° angle, draw a square or draw a circle. Press or release Ctrl during a drag to preview either result.
+- Shapes are editable vector outlines. Draw inside them with **P**, or select the outline with **V** to move, resize or recolor it. The interior stays open for other artwork.
 - Hold **Space** and drag to move around. The wheel zooms at the pointer. A middle or right drag pans too.
+- Click **Fit board** or press **Home** or **0** to recover the overview from any depth. Click the zoom number or press **1** to restore 100% at the current center. Zoom labels such as **4.9M×** show magnification at large scales.
 - Choose **Explore a sample sketch** to open The tideblade on a separate board. Click pin **2** to jump into the lighthouse in the gem. Press **0** to fit the whole drawing again.
 - Open the board name at the top left to create, rename or switch boards. Settings has per-board colors, plain, dotted and lined backgrounds, control scaling and a library backup.
 - Paste images, drop image files or use **I**. Press **V** to select. Drag around a group, Shift-click to add or remove items, and drag the bottom-right square to resize. Double-click text with the selection tool to edit it.
@@ -30,11 +33,13 @@ Parallax does not read other apps, send messages or synchronize with a chat acco
 
 | Shortcut | Action |
 | --- | --- |
-| P, E | Draw, erase whole strokes |
+| P, E | Draw, erase whole strokes or shape outlines |
+| L, R, O | Line, rectangle, ellipse |
+| Ctrl while drawing a shape | Snap in 45° steps, square, circle |
 | V, H | Select, pan |
 | T, I | Text, images |
 | C, F | Add feedback, open feedback |
-| 0, 1 | Fit board, reset zoom |
+| 0 or Home, 1 | Fit board, reset zoom |
 | +, − | Zoom in, zoom out |
 | Ctrl+A, Ctrl+D | Select all artwork, duplicate selection |
 | Arrows, Shift+Arrows | Move the selection or view in small or large steps |
@@ -50,7 +55,13 @@ New libraries live under `%LOCALAPPDATA%\Parallax`. If you used Inkwell 1.0.0, P
 
 Use **Settings → Back up all boards** to save a consistent copy. To restore it, close Parallax, move the existing `Library.sqlite` and any matching `-wal` and `-shm` files to a safe folder, then copy the backup into the data folder as `Library.sqlite` and reopen the app.
 
-Ink paths and text redraw at the current scale. Photos have their original pixel resolution. There are no page edges. Zoom is bounded from 0.000001× to 10 billion×. Floating-point precision can limit editing at extreme distances or scales. The active board's object data resides in memory. A spatial index culls offscreen objects and the renderer skips subpixel details. Large numbers of visible items and high-resolution photos still take memory and rendering time.
+## Deep zoom
+
+The canvas has no page edges. Its practical zoom range is 0.000001× to 10²⁴⁰×. As you zoom in, Parallax switches to high-precision fixed-point positions for small offsets. Each stroke keeps its control points in its own local coordinates. The renderer clips long curves and calculates coverage near the visible edges of very large strokes and shapes. A spatial index skips offscreen artwork and subpixel details.
+
+Shapes store their geometry and style. Freehand strokes use differences between successive coordinates only when every original value can be reconstructed exactly, then use Brotli compression. Existing artwork is read directly and gets the newer encoding when edited. Before using a different PC to open a backup saved with this version, update Parallax on that PC too.
+
+The active board's object data resides in memory. Large numbers of visible items and high-resolution photos still take memory and rendering time. Photographs retain their original pixel resolution. At extreme magnification the display of older edges and text is approximate. The stored artwork is preserved.
 
 ## Build and test
 
