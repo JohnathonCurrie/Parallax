@@ -3,4 +3,6 @@ obj/
 dist/
 tests/output*/
 *.inkwell*
+*.parallax*
+*.sqlite*
 *.user

@@ -1,4 +1,4 @@
-# Inkwell
+# Parallax
 
 A local Windows sketchbook for drawings, reference photos and feedback. Use the wheel to go from an overview down into a tiny detail, then sketch at the new scale. No login, network connection or cloud storage is required.
 
@@ -6,7 +6,7 @@ A local Windows sketchbook for drawings, reference photos and feedback. Use the 
 
 ## Getting started
 
-Run **Inkwell.exe** on Windows x64 with Microsoft Edge WebView2 Runtime. The app bundles its .NET runtime. It runs in its own window and does not use any of your browser tabs.
+[Download Parallax.exe for Windows x64](https://github.com/JohnathonCurrie/Parallax/releases/latest/download/Parallax.exe) and run it. The app includes its .NET runtime and uses Microsoft Edge WebView2 Runtime. It runs in its own window and does not use any of your browser tabs.
 
 - Draw immediately with the pen. Use the color buttons and width slider above the canvas.
 - Hold **Space** and drag to move around. The wheel zooms at the pointer. A middle or right drag pans too.
@@ -17,10 +17,10 @@ Run **Inkwell.exe** on Windows x64 with Microsoft Edge WebView2 Runtime. The app
 ## Discuss one detail in a chat
 
 1. Zoom to the level of detail you want to discuss. Press **C**, click on the detail and write your request.
-2. In **Feedback**, choose **Copy for chat**. Inkwell puts a close-up centered on the pin, its number and your request into one image. Paste it into any conversation that accepts images. **Copy view** also lets you copy or save the whole viewport without the app controls.
+2. In **Feedback**, choose **Copy for chat**. Parallax puts a close-up centered on the pin, its number and your request into one image. Paste it into any conversation that accepts images. **Copy view** also lets you copy or save the whole viewport without the app controls.
 3. Click a request to return to its location and zoom. **Resolve** records an optional change note in **History**. You can reopen a request from there.
 
-Inkwell does not read other apps, send messages or synchronize with a chat account. A pin marks a position on the board. It stays there if the artwork moves. History stores the request and resolution note. Its preview shows the current artwork.
+Parallax does not read other apps, send messages or synchronize with a chat account. A pin marks a position on the board. It stays there if the artwork moves. History stores the request and resolution note. Its preview shows the current artwork.
 
 ![Feedback at 145× inside the gem](screenshots/feedback.png)
 
@@ -46,9 +46,9 @@ Inkwell does not read other apps, send messages or synchronize with a chat accou
 
 ## Storage and limits
 
-Data stays under `%LOCALAPPDATA%\Inkwell`. The SQLite library stores each drawing object independently with lossless Brotli compression. Image imports retain their original bytes, and identical images share one copy. Unreferenced image storage is reclaimed for reuse when the app starts again. Pasted images use the format supplied by the clipboard.
+New libraries live under `%LOCALAPPDATA%\Parallax`. If you used Inkwell 1.0.0, Parallax continues to use your existing `%LOCALAPPDATA%\Inkwell` library and preferences in place. The SQLite library stores each drawing object independently with lossless Brotli compression. Image imports retain their original bytes, and identical images share one copy. Unreferenced image storage is reclaimed for reuse when the app starts again. Pasted images use the format supplied by the clipboard.
 
-Use **Settings → Back up all boards** to save a consistent copy. To restore it, close Inkwell, move the existing `Library.sqlite` and any matching `-wal` and `-shm` files to a safe folder, then copy the backup into the data folder as `Library.sqlite` and reopen the app.
+Use **Settings → Back up all boards** to save a consistent copy. To restore it, close Parallax, move the existing `Library.sqlite` and any matching `-wal` and `-shm` files to a safe folder, then copy the backup into the data folder as `Library.sqlite` and reopen the app.
 
 Ink paths and text redraw at the current scale. Photos have their original pixel resolution. There are no page edges. Zoom is bounded from 0.000001× to 10 billion×. Floating-point precision can limit editing at extreme distances or scales. The active board's object data resides in memory. A spatial index culls offscreen objects and the renderer skips subpixel details. Large numbers of visible items and high-resolution photos still take memory and rendering time.
 
@@ -59,6 +59,7 @@ Use Windows x64, .NET SDK 10, Node.js for the geometry tests, and WebView2 Runti
 ```powershell
 node --test tests/geometry.test.js
 dotnet publish -c Release -o dist
+./tools/smoke.ps1 -Executable './bin/Release/net10.0-windows/win-x64/Parallax.exe'
 ./tools/smoke.ps1
 ```
 

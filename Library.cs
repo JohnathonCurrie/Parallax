@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Inkwell;
+namespace Parallax;
 
 // All writes and board changes run in order on the host's work queue.
 // Each edit replaces only its affected objects, in one durable transaction.

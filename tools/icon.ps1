@@ -40,4 +40,4 @@ foreach ($size in $sizes) {
   $bitmap.Dispose()
 }
 foreach($img in $images){ $writer.Write([byte[]]$img) }
-[IO.File]::WriteAllBytes((Join-Path $PSScriptRoot '../inkwell.ico'),$buffer.ToArray())
+[IO.File]::WriteAllBytes((Join-Path $PSScriptRoot '../parallax.ico'),$buffer.ToArray())

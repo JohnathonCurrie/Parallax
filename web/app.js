@@ -513,7 +513,7 @@ function preferences(){
   }
   slider(body.querySelectorAll('.row')[1],'Interface size',Math.round(settings.scale*100),85,140,5,'%',v=>{settings.scale=v/100;resize();change()});
   btn(body,'Back up all boards',async()=>{await flush();if(await call('backup'))tell('Backup saved')},'save','list label');
-  body.insertAdjacentHTML('beforeend','<hr><p>Inkwell '+version+' &nbsp; · &nbsp; Windows</p>');
+  body.insertAdjacentHTML('beforeend','<hr><p>Parallax '+version+' &nbsp; · &nbsp; Windows</p>');
 }
 function feedback(){
   const scroll=side.querySelector('.section')?.scrollTop||0,body=heading('Feedback');
@@ -581,7 +581,7 @@ async function snapshot(p=null,save=false,testing=false){
   g.restore();
   if(p){
     g.fillStyle='#182226';g.fillRect(0,h,w,height-h);g.fillStyle='#73edc8';g.font='bold 15px Segoe UI';
-    g.fillText('INKWELL    /    FEEDBACK  #'+p.num,40,h+34);g.fillStyle='white';g.font='20px Segoe UI';
+    g.fillText('PARALLAX    /    FEEDBACK  #'+p.num,40,h+34);g.fillStyle='white';g.font='20px Segoe UI';
     lines.forEach((l,i)=>g.fillText(l,40,h+69+i*28));
   }
   if(testing)return output;

@@ -4,21 +4,30 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Inkwell;
+namespace Parallax;
 
 static class Program
 {
-    internal static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Inkwell");
+    internal static string Root="";
+    static string DataFolder()
+    {
+        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        // Keep an existing library together with its SQLite journal and preferences.
+        var previous=Path.Combine(local,"Inkwell");
+        return File.Exists(Path.Combine(previous,"Library.sqlite")) ? previous : Path.Combine(local,"Parallax");
+    }
     internal static bool Test;
     [STAThread]
     static void Main(string[] args)
     {
-        ApplicationConfiguration.Initialize();
         Test=args.Length==2 && args[0]=="--test";
-        if(Test)Root=Path.GetFullPath(args[1]);
+        if(Test)Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        ApplicationConfiguration.Initialize();
+        Root=Test?Path.GetFullPath(args[1]):DataFolder();
         Directory.CreateDirectory(Root);
-        using var mutex=new Mutex(true,Test?"InkwellTest"+Environment.ProcessId:@"Local\InkwellDesktop",out bool first);
-        if(!first){MessageBox.Show("Inkwell is already open. Find it on the taskbar.","Inkwell");return;}
+        // Share the single-instance lock with earlier builds using the same library.
+        using var mutex=new Mutex(true,Test?"ParallaxTest"+Environment.ProcessId:@"Local\InkwellDesktop",out bool first);
+        if(!first){MessageBox.Show("Parallax is already open. Find it on the taskbar.","Parallax");return;}
         try {
             using var library=new Library(Path.Combine(Root,"Library.sqlite"));
             Application.Run(new Studio(library));
@@ -26,14 +35,17 @@ static class Program
     }
     internal static void Error(Exception ex)
     {
-        if(Test)File.WriteAllText(Path.Combine(Root,"result.txt"),ex.ToString());
-        else MessageBox.Show(ex.Message,"Inkwell");
+        if(Test){
+            Environment.ExitCode=1;
+            File.WriteAllText(Path.Combine(Root,"result.txt"),"FAIL "+ex);
+        }
+        else MessageBox.Show(ex.Message,"Parallax");
     }
 }
 
 sealed class Studio:Form
 {
-    const string Origin="https://inkwell.invalid/";
+    const string Origin="https://parallax.invalid/";
     readonly WebView2 view=new(){Dock=DockStyle.Fill,DefaultBackgroundColor=Color.FromArgb(24,34,38)};
     readonly Library library;
     readonly SemaphoreSlim queue=new(1,1);
@@ -75,7 +87,7 @@ sealed class Studio:Form
     public Studio(Library lib)
     {
         library=lib;
-        Text="Inkwell";
+        Text="Parallax";
         Icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         StartPosition=FormStartPosition.CenterScreen;
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -123,21 +135,20 @@ sealed class Studio:Form
         core.Settings.IsPinchZoomEnabled=false;
         core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
         core.WebResourceRequested+=async (_,e)=>{
-            using var deferral=e.GetDeferral();
             Stream? data=null;
             string path=new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
             if(path=="")path="index.html";
             string type=path.EndsWith(".css")?"text/css":path.EndsWith(".js")?"text/javascript":"text/html";
-            try {
-                if(e.Request.Uri.StartsWith(Origin)){
-                    if(path.StartsWith("asset/")){
-                        var result=await Work(()=>library.Image(path[6..]));
-                        if(result!=null)(type,data)=result.Value;
-                    }else data=typeof(Program).Assembly.GetManifestResourceStream("Inkwell.web."+path);
-                }
-                e.Response=env.CreateWebResourceResponse(data,data==null?404:200,data==null?"Not found":"OK",
-                    "Content-Type: "+type+"\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:");
-            } finally {deferral.Complete();}
+            bool local=e.Request.Uri.StartsWith(Origin,StringComparison.Ordinal);
+            bool image=local && path.StartsWith("asset/",StringComparison.Ordinal);
+            // Only database reads cross an await. Dispose completes that deferral once.
+            using var deferral=image ? e.GetDeferral() : null;
+            if(image){
+                var result=await Work(()=>library.Image(path[6..]));
+                if(result!=null)(type,data)=result.Value;
+            }else if(local)data=typeof(Program).Assembly.GetManifestResourceStream("Parallax.web."+path);
+            e.Response=env.CreateWebResourceResponse(data,data==null?404:200,data==null?"Not found":"OK",
+                "Content-Type: "+type+"\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:");
         };
         core.NavigationStarting+=(_,e)=>{if(e.Uri!=Origin)e.Cancel=true;};
         core.NewWindowRequested+=(_,e)=>e.Handled=true;
@@ -165,7 +176,7 @@ sealed class Studio:Form
             case "min":WindowState=FormWindowState.Minimized;break;
             case "max":WindowState=IsZoomed(Handle)?FormWindowState.Normal:FormWindowState.Maximized;break;
             case "close":canClose=true;BeginInvoke(Close);break;
-            case "discard":if(MessageBox.Show(this,"Close and lose unsaved changes?","Inkwell",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)==DialogResult.Yes){canClose=true;BeginInvoke(Close);}break;
+            case "discard":if(MessageBox.Show(this,"Close and lose unsaved changes?","Parallax",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)==DialogResult.Yes){canClose=true;BeginInvoke(Close);}break;
             case "clipboard":
                 var png=Convert.FromBase64String(d!["image"]!.ToString().Split(',')[1]);
                 using(var memory=new MemoryStream(png))
@@ -182,7 +193,7 @@ sealed class Studio:Form
             case "text":Clipboard.SetText(d!.ToString());return true;
             case "export":
             case "backup":
-                using(var dialog=new SaveFileDialog{Filter=op=="export"?"PNG image|*.png":"Inkwell library|*.sqlite",FileName=op=="export"?"Inkwell.png":"Inkwell backup.sqlite"}){
+                using(var dialog=new SaveFileDialog{Filter=op=="export"?"PNG image|*.png":"Parallax library|*.sqlite",FileName=op=="export"?"Parallax.png":"Parallax backup.sqlite"}){
                     if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
                     var path=dialog.FileName;
                     if(op=="export")await File.WriteAllBytesAsync(path,Convert.FromBase64String(d!.ToString().Split(',')[1]));
