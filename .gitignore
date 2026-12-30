@@ -1,0 +1,6 @@
+bin/
+obj/
+dist/
+tests/output*/
+*.inkwell*
+*.user

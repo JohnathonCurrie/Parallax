@@ -1,0 +1,43 @@
+Add-Type -AssemblyName System.Drawing
+$buffer = [IO.MemoryStream]::new()
+$writer = [IO.BinaryWriter]::new($buffer)
+$sizes = @(16,24,32,48,64,128,256)
+$writer.Write([int16]0)
+$writer.Write([int16]1)
+$writer.Write([int16]$sizes.Count)
+$offset=6+16*$sizes.Count
+$images = @()
+foreach ($size in $sizes) {
+  $bitmap = [Drawing.Bitmap]::new($size,$size)
+  $g = [Drawing.Graphics]::FromImage($bitmap)
+  $g.SmoothingMode = 'AntiAlias'
+  $g.ScaleTransform($size/100,$size/100)
+  $shape = [Drawing.Drawing2D.GraphicsPath]::new()
+  $shape.AddArc(2,2,42,42,180,90)
+  $shape.AddArc(56,2,42,42,270,90)
+  $shape.AddArc(56,56,42,42,0,90)
+  $shape.AddArc(2,56,42,42,90,90)
+  $shape.CloseFigure()
+  $g.FillPath([Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(21,48,51)), $shape)
+  $mint=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(99,239,194))
+  $g.FillPolygon($mint,[Drawing.Point[]]@('18,82','30,39','57,25','75,43','61,70'))
+  $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@('61,20','72,9','91,28','80,39'))
+  $ink=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(21,48,51))
+  $g.FillEllipse($ink,41,45,14,14)
+  $g.DrawLine([Drawing.Pen]::new($ink,4),18,82,48,52)
+  $bytes=[IO.MemoryStream]::new()
+  $bitmap.Save($bytes,[Drawing.Imaging.ImageFormat]::Png)
+  $images+=,$bytes.ToArray()
+  $writer.Write([byte]($size%256))
+  $writer.Write([byte]($size%256))
+  $writer.Write([int16]0)
+  $writer.Write([int16]1)
+  $writer.Write([int16]32)
+  $writer.Write([int]$bytes.Length)
+  $writer.Write([int]$offset)
+  $offset+=$bytes.Length
+  $g.Dispose()
+  $bitmap.Dispose()
+}
+foreach($img in $images){ $writer.Write([byte[]]$img) }
+[IO.File]::WriteAllBytes((Join-Path $PSScriptRoot '../inkwell.ico'),$buffer.ToArray())
