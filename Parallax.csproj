@@ -5,7 +5,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
+    <Authors>Johnathon Currie</Authors>
+    <Copyright>© 2026 Johnathon Currie. All rights reserved.</Copyright>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationIcon>parallax.ico</ApplicationIcon>
     <DebugType>none</DebugType>

@@ -138,7 +138,7 @@ sealed class Studio:Form
             Stream? data=null;
             string path=new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
             if(path=="")path="index.html";
-            string type=path.EndsWith(".css")?"text/css":path.EndsWith(".js")?"text/javascript":"text/html";
+            string type=path.EndsWith(".svg")?"image/svg+xml":path.EndsWith(".css")?"text/css":path.EndsWith(".js")?"text/javascript":"text/html";
             bool local=e.Request.Uri.StartsWith(Origin,StringComparison.Ordinal);
             bool image=local && path.StartsWith("asset/",StringComparison.Ordinal);
             // Only database reads cross an await. Dispose completes that deferral once.
@@ -170,6 +170,12 @@ sealed class Studio:Form
     {
         switch(op){
             case "ready":ready=true;State();return new{test=Program.Test,version=typeof(Studio).Assembly.GetName().Version!.ToString(3)};
+            case "theme":
+                BackColor=view.DefaultBackgroundColor=d?.ToString()=="light"?Color.White:Color.FromArgb(24,34,38);
+                break;
+            case "notices":
+                using(var reader=new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("Parallax.web.notices.txt")!))
+                    return await reader.ReadToEndAsync();
             case "open":return await Work(()=>library.Open(d?.ToString()??""));
             case "save":return await Work(()=>{library.Save(d!);return true;});
             case "image":return await Work(()=>library.PutImage(d!.ToString()));

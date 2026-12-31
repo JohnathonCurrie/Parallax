@@ -9,13 +9,17 @@ A local Windows sketchbook for drawings, reference photos and feedback. Use the 
 [Download Parallax.exe for Windows x64](https://github.com/JohnathonCurrie/Parallax/releases/latest/download/Parallax.exe) and run it. The app includes its .NET runtime and uses Microsoft Edge WebView2 Runtime. It runs in its own window and does not use any of your browser tabs.
 
 - Draw immediately with the pen. The cursor ring shows the size of the brush on the board. Open **Brush** or press **B** to try smoothing, spacing and the optional trailing tip on a sample curve.
-- Press **L** for a line, **R** for a rectangle or **O** for an ellipse. Hold **Shift** while dragging to snap a line to the nearest 45° angle, draw a square or draw a circle. Press or release Shift during a drag to preview either result.
+- Open **Shapes** in the left toolbar or press **L** for a line, **R** for a rectangle or **O** for an ellipse. Hold **Shift** while dragging to snap a line to the nearest 45° angle, draw a square or draw a circle. Press or release Shift during a drag to preview either result.
 - Shapes are editable vector outlines. Draw inside them with **P**, or select the outline with **V** to move, resize or recolor it. The interior stays open for other artwork.
 - Hold **Space** and drag to move around. The wheel zooms at the pointer. A middle or right drag pans too.
 - Click **Fit board** or press **Home** or **0** to recover the overview from any depth. Click the zoom number or press **1** to restore 100% at the current center. Zoom labels such as **4.9M×** show magnification at large scales.
 - Choose **Explore a sample sketch** to open The tideblade on a separate board. Click pin **2** to jump into the lighthouse in the gem. Press **0** to fit the whole drawing again.
-- Open the board name at the top left to create, rename or switch boards. Settings has per-board canvas and grid colors, plain, dotted and lined backgrounds, interface scaling and a library backup. The interface resizes when you release the slider.
+- Open the board name at the top left to create, rename or switch boards. In **Settings → Appearance**, choose Dark (the default) or Light and adjust interface size. The size changes when you release the slider. **Canvas settings** controls the background, grid texture and grid color for each board independently.
 - Paste images, drop image files or use **I**. Double-click text with the selection tool to edit it. The narrow arrow attached to the toolbar hides or shows the drawing controls.
+
+The **Selection** and **Shapes** menus open to the right and remember your last choice. Use the arrow keys and Enter to choose, or Escape to cancel. The Discord button in Settings only displays a “Coming Soon” message.
+
+![Light interface with the Selection menu and Appearance settings](screenshots/light.png)
 
 ## Pen and selection
 
@@ -23,7 +27,7 @@ A local Windows sketchbook for drawings, reference photos and feedback. Use the 
 
 **Select new strokes** is on by default. While using the pen or shape tools, hold either **Alt** key and drag to move the last stroke or shape. Drawing over it normally creates another object.
 
-Press **V** and drag from empty space for a box selection, or **A** and draw a loop with the lasso. Both select whole objects. A crossing stroke stays intact. Shift-click to add or remove items. Drag selected artwork to move it. Drag any of the eight handles to stretch the selection, or hold **Shift** to preserve its proportions. **Settings → Lasso outline** switches between the artwork contour and a rectangular frame without changing which objects are selected.
+Open **Selection** on the left, or press **V** for a rectangle, **M** for a circle or oval, or **A** for the lasso. Drag from empty space. Hold **Shift** to make a square or circle. All three tools select only whole objects inside the outline. A crossing stroke stays intact. Shift-click to add or remove items. Drag selected artwork to move it. Drag any of the eight handles to stretch the selection, or hold **Shift** to preserve its proportions. **Settings → Selection settings → Lasso outline** switches between the artwork contour and a rectangular frame without changing which objects are selected.
 
 To find the app in Windows Search, place a shortcut to Parallax.exe in your Start menu. For a source build, run `./tools/start-menu.ps1` after publishing locally to register the executable for your Windows account.
 
@@ -49,7 +53,7 @@ Parallax does not read other apps, send messages or synchronize with a chat acco
 | B | Brush settings |
 | [ / ] or Ctrl + wheel | Decrease or increase brush size |
 | Alt + drag | Move the newest stroke or shape |
-| V, A, H | Box selection, lasso, pan |
+| V, M, A, H | Rectangle selection, oval selection, lasso, pan |
 | Shift + resize | Keep proportions |
 | T, I | Text, images |
 | C, F | Add feedback, open feedback |
@@ -67,7 +71,7 @@ Parallax does not read other apps, send messages or synchronize with a chat acco
 
 New libraries live under `%LOCALAPPDATA%\Parallax`. If you used Inkwell 1.0.0, Parallax continues to use your existing `%LOCALAPPDATA%\Inkwell` library and preferences in place. The SQLite library stores each drawing object independently with lossless Brotli compression. Image imports retain their original bytes, and identical images share one copy. Unreferenced image storage is reclaimed for reuse when the app starts again. Pasted images use the format supplied by the clipboard.
 
-Use **Settings → Back up all boards** to save a consistent copy. To restore it, close Parallax, move the existing `Library.sqlite` and any matching `-wal` and `-shm` files to a safe folder, then copy the backup into the data folder as `Library.sqlite` and reopen the app.
+Use **Settings → Storage → Back up all boards** to save a consistent copy. To restore it, close Parallax, move the existing `Library.sqlite` and any matching `-wal` and `-shm` files to a safe folder, then copy the backup into the data folder as `Library.sqlite` and reopen the app.
 
 ## Deep zoom
 
@@ -89,3 +93,7 @@ dotnet publish -c Release -o dist
 ```
 
 The smoke test opens the packaged application with a separate library, exercises drawing, image imports, feedback, exports, storage and viewport rendering, and reopens it to verify persistence. It prepares the Windows clipboard formats in memory and leaves your clipboard alone. Test captures and databases stay in the ignored test output folder.
+
+## Credits and copyright
+
+© 2026 Johnathon Currie. All rights reserved. See [credits and rights](NOTICE.md) and [third-party notices](web/notices.txt).

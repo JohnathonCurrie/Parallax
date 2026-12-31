@@ -2,11 +2,12 @@
 'use strict';
 const $=id=>document.getElementById(id), main=document.querySelector('main'), side=document.querySelector('aside'),dialog=document.querySelector('dialog');
 const icons={
- lasso:'M7 17C-2 13 3 3 13 3S25 15 15 17Q7 19 6 16C5 13 10 13 11 16Q13 20 9 22',brush:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z',
+ appearance:'M12 2a10 10 0 100 20 10 10 0 000-20M12 2v20M16 6v12M19 9v6',
+ brush:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z',
  fold:'M15 6l-6 6 6 6',unfold:'M9 6l6 6-6 6',
  line:'M4 20L20 4M3 19l2 2M19 3l2 2',rect:'M4 4h16v16H4z',ellipse:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
  pen:'M4 20l2-6L17 3a2 2 0 013 3L9 17z M14 6l4 4 M4 20l5-3',
- select:'M5 3l15 10-7 1-4 7z',pan:'M7 12V6a1.6 1.6 0 013.2 0v5-7a1.6 1.6 0 013.2 0v7-6a1.6 1.6 0 013.2 0v7-4a1.6 1.6 0 013.2 0v7a7 7 0 01-7 7h-1q-3 0-5-3l-4-6a1.7 1.7 0 012.6-2z',
+ pan:'M7 12V6a1.6 1.6 0 013.2 0v5-7a1.6 1.6 0 013.2 0v7-6a1.6 1.6 0 013.2 0v7-4a1.6 1.6 0 013.2 0v7a7 7 0 01-7 7h-1q-3 0-5-3l-4-6a1.7 1.7 0 012.6-2z',
  text:'M5 7V4h14v3m-7-3v16m-4 0h8',image:'M4 3h16a1 1 0 011 1v16a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1 M3 17l6-6 4 4 3-3 5 5 M15 7a1 1 0 100 2 1 1 0 000-2',
  comment:'M5 4h14a2 2 0 012 2v10a2 2 0 01-2 2H9l-6 4V6a2 2 0 012-2 M8 9h8M8 13h5',
  eraser:'M4 15l10-11a2 2 0 013 0l4 4a2 2 0 010 3l-9 10H8l-4-4a2 2 0 010-2M9 10l7 7 M12 21h9',
@@ -21,7 +22,12 @@ const icons={
  board:'M3 4h18v16H3zM3 9h18M10 9v11',save:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',check:'M4 13l5 5L20 6',
  front:'M3 8l9-5 9 5-9 5zM3 13l9 5 9-5M3 17l9 5 9-5'
 };
-const svg=(n,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+icons[n]+'"/></svg>';
+const selectionIcons={
+  select:'<rect x="3" y="4" width="18" height="16" rx="1" pathLength="16" stroke-dasharray="1 .6" stroke-linecap="butt"/>',
+  oval:'<ellipse cx="12" cy="12" rx="9.5" ry="8.5" pathLength="16" stroke-dasharray="1 .6" stroke-linecap="butt"/>',
+  lasso:'<ellipse cx="12" cy="10" rx="9.6" ry="7" transform="rotate(-12 12 10)" pathLength="16" stroke-dasharray="1 .6" stroke-linecap="butt"/><path d="M6 16c-1-4 5-4 5 0 0 2-3 2-4 1s1 4 6 5"/>'
+};
+const svg=(n,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">'+(selectionIcons[n]||'<path d="'+icons[n]+'"/>')+'</svg>';
 function decorate(root=document){root.querySelectorAll('[data-icon]').forEach(b=>{b.innerHTML=svg(b.dataset.icon);if(b.title)b.setAttribute('aria-label',b.title)})}
 decorate();
 function btn(root,label,fn,ic='',cls=''){
@@ -49,9 +55,9 @@ host.addEventListener('message',({data:m})=>{
 });
 window.addEventListener('unhandledrejection',e=>tell(e.reason.message));
 const colors=['#202e38','#137b68','#3861cd','#9859c5','#cf405c','#e58b23'];
-let settings={color:colors[0],width:3,size:24,scale:1,smoothing:35,spacing:1,trail:false,autoSelect:true,lasso:'contour',folded:false},board,boards=[],items=new Map(),index=new Spatial(),order=0;
+let settings={color:colors[0],width:3,size:24,scale:1,smoothing:35,spacing:1,trail:false,autoSelect:true,lasso:'contour',folded:false,theme:'dark',selectionTool:'select',shapeTool:'rect'},board,boards=[],items=new Map(),index=new Spatial(),order=0;
 let alt=false,hover=null;
-const selecting=()=>tool==='select'||tool==='lasso';
+const selecting=(id=tool)=>Object.hasOwn(selectionIcons,id);
 const brushTool=()=>tool==='pen'||isShape(tool);
 let tool='pen',drawer='',selected=new Set(),current=null,historyMode=false,gesture=null,space=false,version;
 let past=[],future=[],dirty=new Set(),modified=false,saveTimer,saving,loading=true,closing=false;
@@ -89,7 +95,7 @@ async function openBoard(id='',fresh=null){
   try{
     await flush();
     const info=await call('open',fresh?'new':id);
-    boards=info.boards.map(localBoard);Object.assign(settings,info.settings);
+    boards=info.boards.map(localBoard);Object.assign(settings,info.settings);applyTheme();
     board=fresh||boards.find(b=>b.id===info.id)||newBoard('My first board');
     if(!boards.includes(board)){boards.unshift(board);change()}
     else if(id)change();
@@ -274,7 +280,7 @@ function box(g,b,fill=false){
   const r=clamp(a.x+a.w,-12,W+12),bottom=clamp(a.y+a.h,-12,H+12);
   g.strokeStyle='#067d68';g.lineWidth=1.5;
   if(fill){g.fillStyle='#0db69318';g.fillRect(l,t,r-l,bottom-t)}
-  g.strokeRect(l,t,r-l,bottom-t);
+  g.save();g.setLineDash([5,4]);g.strokeRect(l,t,r-l,bottom-t);g.restore();
 }
 const outline=document.createElement('canvas'),mask=outline.getContext('2d');
 function contour(objects){
@@ -327,7 +333,8 @@ function render(){
     if(t.brush.trail&&advanceTip(t,performance.now()))draw(false);
     drawInk(hud,liveInk(t),t.brush);
   }
-  if(t?.loop)lassoPath(t.loop);
+  if(t?.oval&&t.rect)lassoPath(ovalLoop(t.rect));
+  else if(t?.loop)lassoPath(t.loop);
   else if(t?.rect)box(hud,t.rect,true);
   else if(selected.size&&t?.type!=='ink'&&!t?.shape)highlight(t?.moving?[...t.moving.values()]:selection());
   if(t?.moving)for(const o of t.moving.values())paint(hud,o,c,W,H);
@@ -446,10 +453,11 @@ scene.onpointerdown=e=>{
       if(e.shiftKey&&selected.has(o.id)){selected.delete(o.id);options();draw();return}
       if(!e.shiftKey&&!selected.has(o.id))selected.clear();
       selected.add(o.id);t.type='move';
-    }else if(b&&(tool==='select'||settings.lasso==='box')&&!e.shiftKey&&overlaps({...p,w:0,h:0},b))t.type='move';
+    }else if(b&&(tool!=='lasso'||settings.lasso==='box')&&!e.shiftKey&&overlaps({...p,w:0,h:0},b))t.type='move';
     else{
       if(!e.shiftKey)selected.clear();t.type='marquee';t.initial=new Set(selected);
       if(tool==='lasso')t.loop=[a.x,a.y];
+      t.oval=tool==='oval';
     }
     options();
   }
@@ -480,10 +488,35 @@ function transformGesture(t,a,locked){
   }
   draw(false);
 }
+function updateMarquee(t,a,locked){
+  t.last=a;
+  let dx=a.x-t.start.x,dy=a.y-t.start.y;
+  if(locked){
+    const side=Math.max(Math.abs(dx),Math.abs(dy));
+    dx=dx<0?-side:side;dy=dy<0?-side:side;
+  }
+  const z=board.cam.z;
+  t.rect={x:plus(t.p.x,Math.min(0,dx)/z),y:plus(t.p.y,Math.min(0,dy)/z),w:Math.abs(dx)/z,h:Math.abs(dy)/z};
+  draw(false);
+}
+// Use the same subpixel boundary for the preview and the containment test.
+function ovalLoop(rect){
+  const {x,y,w,h}=frameFor(rect),loop=[];
+  const count=4*clamp(Math.ceil(Math.sqrt(Math.max(w,h))*1.4),16,256);
+  for(let i=0;i<count;i++){
+    const a=i*Math.PI*2/count;
+    loop.push(x+w*(1+Math.cos(a))/2,y+h*(1+Math.sin(a))/2);
+  }
+  return loop;
+}
 function selectWithin(t){
+  if(t.oval){
+    if(!t.rect?.w||!t.rect.h)return;
+    t.loop=ovalLoop(t.rect);
+  }
   const z=board.cam.z;
   let rect=t.rect;
-  if(t.loop){
+  if(t.loop&&!t.oval){
     if(t.loop.length<6)return;
     const b=bounds(Array.from({length:t.loop.length/2},(_,i)=>({x:t.loop[i*2],y:t.loop[i*2+1],w:0,h:0})));
     rect={...toWorld(b),w:b.w/z,h:b.h/z};
@@ -534,9 +567,7 @@ scene.onpointermove=e=>{
   else if(t.moving)transformGesture(t,a,e.shiftKey);
   else if(t.type==='marquee'){
     if(t.loop){if(Math.hypot(a.x-t.loop.at(-2),a.y-t.loop.at(-1))>=1)t.loop.push(a.x,a.y)}
-    else{
-      const p=toWorld(a);t.rect={x:dx<0?p.x:t.p.x,y:dy<0?p.y:t.p.y,w:Math.abs(dx)/c.z,h:Math.abs(dy)/c.z};
-    }
+    else updateMarquee(t,a,e.shiftKey);
   }
   draw(false);
 };
@@ -567,7 +598,7 @@ scene.onpointerup=scene.onpointercancel=scene.onlostpointercapture=e=>{
   }
   if(gesture.type==='pinch'||gesture.id===e.pointerId)endGesture(e.type==='pointercancel');
 };
-scene.ondblclick=e=>{if(tool==='select'){const o=hit(point(e));if(o?.kind==='text')editText(o,o)}};
+scene.ondblclick=e=>{if(selecting()){const o=hit(point(e));if(o?.kind==='text')editText(o,o)}};
 function form(title,desc,label,value,submit,multi=false,optional=false){
   return new Promise(resolve=>{
     dialog.innerHTML='<form method="dialog"><h2>'+title+'</h2><p>'+desc+'</p>'+(multi?'<textarea rows="5" maxlength="4000"></textarea>':'<input maxlength="90">')+'<div class="buttons"><button type="button">Cancel</button><button class="primary" value="ok">'+submit+'</button></div></form>';
@@ -632,14 +663,84 @@ document.ondragover=e=>e.preventDefault();
 document.ondrop=e=>{e.preventDefault();if(!dialog.open&&!loading)addFiles(e.dataTransfer.files)};
 
 
-const tools=[['select','Box select and move (V)'],['lasso','Lasso selection (A)'],['pan','Pan (H or hold Space)'],['pen','Draw (P)'],['line','Line (L) · Shift snaps to 45°'],['rect','Rectangle (R) · Shift for square'],['ellipse','Ellipse (O) · Shift for circle'],['eraser','Erase strokes and shapes (E)'],['text','Text (T)'],['image','Add images (I)'],['comment','Pin feedback (C)']];
-for(const [id,name] of tools){
+const groups=[
+  {key:'selectionTool',name:'Selection',choices:[['select','Rectangle','V'],['oval','Circle / oval','M'],['lasso','Lasso','A']]},
+  {key:'shapeTool',name:'Shapes',choices:[['line','Line','L'],['rect','Rectangle','R'],['ellipse','Circle / oval','O']]}
+];
+const tools=[groups[0],['pan','Pan (H or hold Space)'],['pen','Draw (P)'],groups[1],['eraser','Erase strokes and shapes (E)'],['text','Text (T)'],['image','Add images (I)'],['comment','Pin feedback (C)']];
+let flyout=null;
+function closeTools(restore=false){
+  if(!flyout)return;
+  const {trigger,menu}=flyout;flyout=null;
+  trigger.setAttribute('aria-expanded',false);
+  if(restore)trigger.focus({preventScroll:true});
+  menu.inert=true;
+}
+function openTools(group){
+  if(gesture)return;
+  closeTools();
+  flyout=group;
+  group.menu.inert=false;
+  group.trigger.setAttribute('aria-expanded',true);
+  $('tool-'+settings[group.key]).focus({preventScroll:true});
+}
+function addGroup(group){
+  const root=document.createElement('div');root.className='tool-group';$('tools').append(root);
+  const trigger=btn(root,group.name,()=>flyout===group?closeTools(true):openTools(group),'','disclosure');
+  trigger.id=group.key;trigger.setAttribute('aria-expanded',false);
+  const menu=document.createElement('div');menu.id=group.key+'Menu';menu.className='flyout';
+  menu.setAttribute('role','group');menu.setAttribute('aria-label',group.name);menu.inert=true;
+  trigger.setAttribute('aria-controls',menu.id);
+  Object.assign(group,{trigger,menu});root.append(menu);
+  for(const [id,label,key] of group.choices){
+    const b=btn(menu,label+' ('+key+')',()=>setTool(id),id);
+    b.id='tool-'+id;b.append(label);
+    const shortcut=document.createElement('kbd');shortcut.textContent=key;b.append(shortcut);
+  }
+  root.onkeydown=e=>{
+    if(!flyout&&e.key==='ArrowRight')openTools(group);
+    else if(flyout===group){
+      const buttons=[...menu.children],i=buttons.indexOf(document.activeElement);
+      if(e.key==='ArrowLeft'||e.key==='Escape')closeTools(true);
+      else if(e.key==='Home')buttons[0].focus();
+      else if(e.key==='End')buttons.at(-1).focus();
+      else if(e.key==='ArrowUp'||e.key==='ArrowDown')buttons[(i+(e.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus();
+      else return;
+    }else return;
+    e.stopPropagation();e.preventDefault();
+  };
+  root.onfocusout=e=>{if(flyout===group&&e.relatedTarget&&!root.contains(e.relatedTarget))closeTools()};
+}
+for(const entry of tools){
+  if(entry.choices){addGroup(entry);continue}
+  const [id,name]=entry;
   if(id==='pen'||id==='comment')$('tools').append(document.createElement('i'));
   btn($('tools'),name,()=>setTool(id),id).id='tool-'+id;
+}
+document.addEventListener('pointerdown',e=>{
+  if(flyout&&!flyout.trigger.parentElement.contains(e.target)){
+    closeTools();
+    if(e.target===scene){e.preventDefault();e.stopPropagation()}
+  }
+},true);
+function updateTools(){
+  for(const entry of tools){
+    if(!entry.choices){$('tool-'+entry[0]).setAttribute('aria-pressed',tool===entry[0]);continue}
+    const {key,name,trigger,choices}=entry;
+    const active=choices.find(([id])=>id===tool);
+    if(active&&settings[key]!==tool){settings[key]=tool;change()}
+    const [id,label]=active||choices.find(([id])=>id===settings[key])||choices[0];
+    settings[key]=id;
+    trigger.innerHTML=svg(id,21)+svg('unfold',12);
+    trigger.title=name+' · '+label;trigger.setAttribute('aria-label',trigger.title);
+    trigger.setAttribute('aria-pressed',!!active);
+    for(const [k] of choices)$('tool-'+k).setAttribute('aria-pressed',k===tool);
+  }
 }
 const fold=btn($('tools'),'Hide toolbar',()=>{settings.folded=!settings.folded;foldTools();change()},'fold');
 fold.id='fold';
 function foldTools(){
+  closeTools();
   main.classList.toggle('folded',settings.folded);
   fold.innerHTML=svg(settings.folded?'unfold':'fold',18);
   fold.title=settings.folded?'Show toolbar':'Hide toolbar';fold.setAttribute('aria-label',fold.title);
@@ -647,12 +748,13 @@ function foldTools(){
 }
 function setTool(id){
   if(gesture)return;
+  closeTools(true);
   if(id==='image')return $('files').click();
-  const keep=selecting()&&['lasso','select'].includes(id);
+  const keep=selecting()&&selecting(id);
   tool=id;if(!keep)selected.clear();
   if(tool!=='pen'&&drawer==='brush')panel('');
-  for(const [k] of tools)$('tool-'+k).setAttribute('aria-pressed',id===k);
-  $('hint').textContent=({select:'Drag to select  ·  Shift locks proportions',lasso:'Loop around objects  ·  Shift to add',line:'Hold Shift to snap to 45° angles',rect:'Hold Shift to draw a square',ellipse:'Hold Shift to draw a circle',comment:'Click a detail to pin feedback',eraser:'Drag over ink or outlines to erase',text:'Click to add or edit text',pan:'Drag to pan  ·  Scroll to zoom'})[id]||(settings.autoSelect?'Alt + drag moves the last stroke  ·  Space pans':'Space + drag to pan  ·  Scroll to zoom');
+  updateTools();
+  $('hint').textContent=({select:'Drag to select  ·  Shift for a square',oval:'Drag an oval  ·  Shift for a circle',lasso:'Loop around objects  ·  Shift to add',line:'Hold Shift to snap to 45° angles',rect:'Hold Shift to draw a square',ellipse:'Hold Shift to draw a circle',comment:'Click a detail to pin feedback',eraser:'Drag over ink or outlines to erase',text:'Click to add or edit text',pan:'Drag to pan  ·  Scroll to zoom'})[id]||(settings.autoSelect?'Alt + drag moves the last stroke  ·  Space pans':'Space + drag to pan  ·  Scroll to zoom');
   cursor();options();sync();
 }
 function colorPicker(root,value,choices,onPick){
@@ -690,11 +792,17 @@ function options(){
     btn(root,'Delete selection (Delete)',remove,'trash');
   }
 }
+let settingsPage='';
 function heading(title){
   side.innerHTML='<div class="heading"><h2>'+title+'</h2></div><div class="section"></div>';
+  if(drawer==='settings'&&settingsPage){
+    const back=btn(side.firstChild,'Back to settings',()=>preferences(),'fold');
+    back.id='settingsBack';side.firstChild.prepend(back);
+  }
   btn(side.firstChild,'Close panel',()=>panel(''),'close');return side.lastChild;
 }
 function panel(name){
+  closeTools();settingsPage='';
   drawer=name;side.hidden=!name;main.classList.toggle('drawer',!!name);
   $('brushOptions')?.setAttribute('aria-pressed',name==='brush');
   if(name==='brush')brushPanel();
@@ -754,7 +862,7 @@ function refreshBrush(){
   $('brushSize').value=settings.width;$('brushSize').nextElementSibling.textContent=settings.width+' px';
 }
 function brushPanel(){
-  const body=heading('Brush');
+  const body=heading(drawer==='settings'?'Brush settings':'Brush');
   body.innerHTML='<canvas id="brushPreview" width="556" height="190" aria-label="Sample stroke"></canvas>';
   function control(label,key,min,max,unit,explanation){
     const title=document.createElement('h3');title.textContent=label;body.append(title);
@@ -763,7 +871,7 @@ function brushPanel(){
       settings[key]=v;
       if(key==='width'){
         const r=$('options').querySelector('input[type="range"]');
-        if(r){r.value=v;r.nextElementSibling.textContent=v+' px'}
+        if(r&&tool!=='text'){r.value=v;r.nextElementSibling.textContent=v+' px'}
       }
       refreshBrush();change();
     });
@@ -777,10 +885,86 @@ function brushPanel(){
   btn(body,'Reset brush',()=>{Object.assign(settings,{width:3,smoothing:35,spacing:1,trail:false});options();brushPanel();change()},'undo','label list');
   refreshBrush();
 }
-function preferences(){
+function applyTheme(){
+  document.documentElement.dataset.theme=settings.theme;
+  call('theme',settings.theme);
+}
+const categories=[
+  ['appearance','Appearance','Theme and interface size','appearance',appearancePanel],
+  ['brush','Brush settings','Size, smoothing and spacing','brush',brushPanel],
+  ['canvas','Canvas settings','Background and grid','board',canvasPanel],
+  ['selection','Selection settings','New strokes and lasso outline','lasso',selectionPanel],
+  ['storage','Storage','Back up your boards','save',storagePanel]
+];
+function preferences(page=''){
+  const previous=settingsPage;settingsPage=page;
+  if(page){
+    const show=page==='credits'?creditsPanel:categories.find(c=>c[0]===page)[4];
+    show();$('settingsBack').focus({preventScroll:true});return;
+  }
   const body=heading('Settings');
-
-  body.innerHTML='<h3>Canvas color</h3><div id="background" class="row"></div><h3>Grid texture</h3><div id="texture" class="segment"></div><h3>Grid color</h3><div id="gridColors" class="row"></div><p>Auto adjusts the grid to the background.</p><hr><h3>Interface size</h3><div id="scaleRow" class="row range"></div><p>Release the slider to apply. Controls fit the available window.</p><hr><h3>Lasso outline</h3><div id="outlineMode" class="segment"></div><p>Both modes select only whole objects inside the loop.</p>';
+  body.classList.add('settings-home');
+  for(const [key,title,description,icon] of categories){
+    const b=btn(body,title,()=>preferences(key));b.id='category-'+key;
+    b.className='category';
+    b.innerHTML='<span>'+svg(icon,20)+'</span><div>'+title+'<small>'+description+'</small></div>'+svg('unfold',17);
+    b.setAttribute('aria-description',description);
+  }
+  const foot=document.createElement('footer');
+  body.append(foot);
+  const discord=btn(foot,'Discord · Coming Soon',comingSoon);discord.id='discord';
+  discord.innerHTML='<img src="discord.svg" alt="" width="22" height="17">';
+  const credits=btn(foot,'Credits & legal',()=>preferences('credits'));credits.id='category-credits';
+  foot.insertAdjacentHTML('beforeend','<div>Parallax '+version+' &nbsp;·&nbsp; © 2026 Johnathon Currie</div>');
+  if(previous)$('category-'+previous)?.focus();
+}
+function comingSoon(e){
+  const b=e.currentTarget.getBoundingClientRect(),label=document.createElement('span');
+  label.className='coming-soon';label.textContent='Coming Soon';label.setAttribute('aria-hidden','true');
+  label.style.left=(e.detail?e.clientX:b.left+b.width/2)+'px';
+  label.style.top=(e.detail?e.clientY:b.top+b.height/2)+'px';
+  label.style.setProperty('--drift',Math.round(Math.random()*44-22)+'px');
+  // A new click starts at the pointer and gives the previous labels room above it.
+  for(const prior of document.querySelectorAll('.coming-soon')){
+    const level=Number(prior.dataset.level||0)+1;
+    prior.dataset.level=level;
+    prior.style.translate='0 '+(-level*2.55)+'em';
+  }
+  document.body.append(label);
+  label.onanimationend=()=>label.remove();
+  setTimeout(()=>label.remove(),1600);
+}
+function creditsPanel(){
+  const body=heading('Credits & legal');
+  body.classList.add('credits');
+  body.innerHTML='<h3>Parallax '+version+'</h3><p>© 2026 Johnathon Currie. All rights reserved.</p>'+
+    '<p>Created by Johnathon Currie with development assistance from OpenAI Codex.</p>'+
+    '<p>Original code, artwork and design are reserved to their rights holders. Copying, modifying or redistributing them requires permission except where permitted by law or applicable terms. You keep your rights to your own work.</p>'+
+    '<h3>Built with</h3><p><strong>Microsoft and .NET contributors</strong><br>.NET, Windows Forms, Edge WebView2 and Microsoft.Data.Sqlite. Segoe UI is supplied by Windows.</p>'+
+    '<p><strong>SQLite contributors and SourceGear</strong><br>SQLite and Eric Sink’s SQLitePCLRaw power local storage.</p>'+
+    '<p><strong>Discord Inc.</strong><br>Discord name and logo. Parallax is independent and is not endorsed by Discord.</p>'+
+    '<p>Third-party components retain their own terms. Trademarks belong to their respective owners.</p>';
+  const details=document.createElement('details');
+  details.innerHTML='<summary>Third-party notices and licenses</summary><pre>Loading…</pre>';
+  body.append(details);
+  details.ontoggle=async()=>{
+    if(!details.open||details.dataset.loaded)return;
+    details.lastChild.textContent=await call('notices');details.dataset.loaded='true';
+  };
+}
+function appearancePanel(){
+  const body=heading('Appearance');
+  body.innerHTML='<h3>Interface theme</h3><div id="themeMode" class="segment"></div><p>Changes the controls and panels across all boards. Canvas colors stay the same.</p><hr><h3>Interface size</h3><div id="scaleRow" class="row range"></div><p>Release the slider to apply. Controls fit the available window.</p>';
+  segment($('themeMode'),[['dark','Dark'],['light','Light']],settings.theme,id=>{
+    if(settings.theme!==id){settings.theme=id;applyTheme();change()}
+  });
+  for(const b of $('themeMode').children)b.insertAdjacentHTML('afterbegin','<span class="theme-chip"></span>');
+  const scale=slider($('scaleRow'),'Interface size',Math.round(settings.scale*100),85,140,5,'%',()=>{});
+  scale.onchange=()=>{settings.scale=Number(scale.value)/100;resize();change();scale.scrollIntoView({block:'nearest'})};
+}
+function canvasPanel(){
+  const body=heading('Canvas settings');
+  body.innerHTML='<p>Applies to this board only.</p><h3>Canvas color</h3><div id="background" class="row"></div><h3>Grid texture</h3><div id="texture" class="segment"></div><h3>Grid color</h3><div id="gridColors" class="row"></div><p>Auto adjusts the grid to the background.</p>';
   function pickGrid(){
     const r=$('gridColors');r.replaceChildren();
     btn(r,'Auto',()=>{delete board.gridColor;pickGrid();change();draw()}).setAttribute('aria-pressed',!board.gridColor);
@@ -793,16 +977,17 @@ function preferences(){
   }
   pickBackground();pickGrid();
   segment($('texture'),[['none','Plain'],['dots','Dots'],['lines','Lines']],board.grid,id=>{board.grid=id;change();draw()});
+}
+function selectionPanel(){
+  const body=heading('Selection settings');
+  body.innerHTML='<h3>Lasso outline</h3><div id="outlineMode" class="segment"></div><p>Both modes select only whole objects inside the loop.</p>';
   segment($('outlineMode'),[['contour','Follow artwork'],['box','Rectangle']],settings.lasso,id=>{settings.lasso=id;change();draw(false)});
-  // While dragging only the value changes. A native change event commits
-  // after release, so zoom can never move the track under the pointer.
-  const scale=slider($('scaleRow'),'Interface size',Math.round(settings.scale*100),85,140,5,'%',()=>{});
-  scale.onchange=()=>{settings.scale=Number(scale.value)/100;resize();change();scale.scrollIntoView({block:'nearest'})};
   toggle(body,'Select new strokes','autoSelect','Hold Alt and drag with a drawing tool to move the latest stroke or shape.');
-  btn(body,'Brush settings',()=>{setTool('pen');panel('brush')},'brush','list label');
-  body.insertAdjacentHTML('beforeend','<hr><h3>Local storage</h3><p>Boards save automatically on this PC. A backup includes all boards, feedback and original images.</p>');
+}
+function storagePanel(){
+  const body=heading('Storage');
+  body.innerHTML='<h3>Local storage</h3><p>Boards save automatically on this PC. A backup includes all boards, feedback and original images.</p>';
   btn(body,'Back up all boards',async()=>{await flush();if(await call('backup'))tell('Backup saved')},'save','list label');
-  body.insertAdjacentHTML('beforeend','<hr><p>Parallax '+version+' &nbsp; · &nbsp; Windows</p>');
 }
 function feedback(){
   const scroll=side.querySelector('.section')?.scrollTop||0,body=heading('Feedback');
@@ -829,7 +1014,7 @@ function feedback(){
 function help(){
   const body=heading('Shortcuts & tips');
   body.innerHTML='<p>Pen and text sizes follow the current zoom. Zoom in first to draw smaller details.</p><hr><div class="tips"></div>';
-  for(const [k,t] of [['P / E','Pen / erase ink or shapes'],['L / R / O','Line / rectangle / ellipse'],['Shift + drag','Lock proportions or snap a line'],['V / A','Box select / lasso'],['H','Pan'],['Alt + drag','Move the last stroke'],['B','Brush settings'],['[ / ]','Decrease / increase brush size'],['Ctrl + scroll','Change brush size'],['T / I','Text / import images'],['C / F','Pin / view feedback'],['Space + drag','Pan with any tool'],['Scroll / pinch','Zoom at your pointer'],['0 or Home','Fit the whole board'],['1','Actual size'],['Ctrl + V','Paste an image or text'],['Ctrl + Z / Y','Undo / redo'],['Ctrl + A / D','Select all / duplicate'],['Del','Remove selection'],['Arrows','Nudge selection or pan'],['Esc','Cancel or close panel']])
+  for(const [k,t] of [['P / E','Pen / erase ink or shapes'],['L / R / O','Line / rectangle / ellipse'],['Shift + drag','Lock proportions or snap a line'],['V / M / A','Rectangle / oval / lasso'],['H','Pan'],['Alt + drag','Move the last stroke'],['B','Brush settings'],['[ / ]','Decrease / increase brush size'],['Ctrl + scroll','Change brush size'],['T / I','Text / import images'],['C / F','Pin / view feedback'],['Space + drag','Pan with any tool'],['Scroll / pinch','Zoom at your pointer'],['0 or Home','Fit the whole board'],['1','Actual size'],['Ctrl + V','Paste an image or text'],['Ctrl + Z / Y','Undo / redo'],['Ctrl + A / D','Select all / duplicate'],['Del','Remove selection'],['Arrows','Nudge selection or pan'],['Esc','Cancel or close panel']])
     body.lastChild.insertAdjacentHTML('beforeend','<kbd>'+k+'</kbd><span>'+t+'</span>');
   body.insertAdjacentHTML('beforeend','<hr><p>Enclose whole objects to select them. Drag an edge or corner to resize. Shift keeps proportions. Double-click text to edit it.</p>');
   btn(body,'Open a sample board',example,'compass','list label');
@@ -939,8 +1124,9 @@ $('saved').onclick=()=>modified?flush():tell('Saved locally on this PC');
 $('undo').onclick=()=>undo();$('redo').onclick=()=>undo(true);
 $('in').onclick=()=>zoom(1.5);$('out').onclick=()=>zoom(1/1.5);
 $('percent').onclick=()=>zoom(1/board.cam.z);$('fit').onclick=fit;
-window.onblur=()=>{space=alt=false;hover=null;cursor();if(gesture)endGesture();if(board)flush().catch(()=>{})};
+window.onblur=()=>{closeTools();space=alt=false;hover=null;cursor();if(gesture)endGesture();if(board)flush().catch(()=>{})};
 function constrain(locked){
+  if(gesture?.type==='marquee'&&gesture.last)updateMarquee(gesture,gesture.last,locked);
   if(gesture?.type==='shape')updateShape(gesture,gesture.last,locked);
   if(gesture?.type==='resize')transformGesture(gesture,gesture.last,locked);
 }
@@ -960,10 +1146,11 @@ window.onkeydown=e=>{
   if(!gesture&&!ctrl&&(k==='['||k===']')&&brushTool()){e.preventDefault();changeWidth(k==='['?-1:1);return}
   if((k==='home'||k==='0')&&!ctrl&&e.target.tagName!=='INPUT'){e.preventDefault();fit();return}
   if(k==='escape'){
-    if(gesture)endGesture(true);else if(drawer)panel('');else setTool('select');return;
+    if(flyout)closeTools(true);else if(gesture)endGesture(true);else if(drawer==='settings'&&settingsPage)preferences();else if(drawer)panel('');else setTool('select');return;
   }
   if(gesture)return;
   if(e.target.tagName==='INPUT'&&!ctrl)return;
+  if(ctrl&&k==='c'&&window.getSelection()?.toString())return;
   if(ctrl){
     if(k==='z')undo(e.shiftKey);
     else if(k==='y')undo(true);
@@ -976,7 +1163,7 @@ window.onkeydown=e=>{
   }else if(k===' '){
     if(e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return;
     space=true;cursor();
-  }else if(['v','h','p','e','t','i','c','l','r','o','a'].includes(k))setTool(({v:'select',a:'lasso',h:'pan',p:'pen',e:'eraser',t:'text',i:'image',c:'comment',l:'line',r:'rect',o:'ellipse'})[k]);
+  }else if(['v','m','h','p','e','t','i','c','l','r','o','a'].includes(k))setTool(({v:'select',m:'oval',a:'lasso',h:'pan',p:'pen',e:'eraser',t:'text',i:'image',c:'comment',l:'line',r:'rect',o:'ellipse'})[k]);
   else if(k==='b'){if(tool!=='pen')setTool('pen');panel(drawer==='brush'?'':'brush')}
   else if(k==='?')$('help').click();
   else if(k==='f')$('tasks').click();
@@ -1039,6 +1226,7 @@ async function selfTest(){
     const practice=boards.find(b=>b.name==='Brush checks');
     if(practice){
       await openBoard(practice.id);
+      check(settings.theme==='light'&&document.documentElement.dataset.theme==='light'&&settings.shapeTool==='line'&&settings.selectionTool==='oval','theme and last tools survive restart');
       check(board.gridColor==='#3977d3'&&settings.lasso==='box'&&settings.folded&&settings.trail&&settings.spacing===180,'brush, grid, selection and toolbar preferences survive restart');
       check([...items.values()].some(o=>o.spacing===180)&&[...items.values()].some(o=>o.sy!==undefined&&o.sy!==o.s),'stamped ink and nonuniform scaling survive restart');
       fold.click();Object.assign(settings,{trail:false,spacing:1,lasso:'contour',width:3,smoothing:35});change();await flush();
@@ -1133,8 +1321,37 @@ async function selfTest(){
   $('toast').hidden=true;
   check(visible(board.cam,W,H).length>12,'nested scene visible at 145x');
   panel('settings');await capture('settings');
+  $('category-brush').click();check(!!$('brushSize')&&!!$('settingsBack'),'brush settings available from the hub');
+  keyForTest('Escape');$('category-storage').click();check(side.textContent.includes('Back up all boards'),'storage settings accessible');
+  $('settingsBack').click();$('category-credits').click();const details=side.querySelector('details');details.open=true;
+  await capture('credits');
+  check(details.textContent.includes('Apache License')&&details.textContent.includes('Windows Desktop license'),'offline legal notices are readable');
+  $('settingsBack').click();
+  check($('discord').firstChild.naturalWidth>0||await $('discord').firstChild.decode().then(()=>true),'Discord logo loaded locally');
+  for(let i=0;i<4;i++)$('discord').click();
+  check(document.querySelectorAll('.coming-soon').length===4,'each Discord click creates a separate label');
+  await capture('discord');
+  const labels=[...document.querySelectorAll('.coming-soon')].map(el=>el.getBoundingClientRect());
+  check(labels.length===4&&labels.every((r,i)=>!i||r.top>=labels[i-1].bottom-2),'rapid clicks separate the rising messages');
+  await wait(1020);
+  const bg=board.bg;
+  $('category-appearance').click();$('themeMode').lastChild.click();
+  check(board.bg===bg&&document.documentElement.dataset.theme==='light','light theme leaves board colors unchanged');
+  await flush();$('selectionTool').click();await capture('light');
+  check($('selectionToolMenu').getBoundingClientRect().left>$('selectionTool').getBoundingClientRect().right,'menu opens to the right');
+  $('tool-select').dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));
+  check(document.activeElement.id==='tool-lasso','menu keyboard navigation');
+  keyForTest('Escape');check(!flyout&&drawer==='settings','Escape cancels just the menu');
+  $('shapeTool').click();$('tool-line').click();
+  check(tool==='line'&&settings.shapeTool==='line','shape group activates a line');
+  await flush();$('shapeTool').click();await capture('shapes');
+  closeTools();keyForTest('m');
+  function keyForTest(key){window.dispatchEvent(new KeyboardEvent('keydown',{key,cancelable:true}))}
   await call('narrow');await wait(250);panel('');fit();await capture('narrow');
   check($('boards').getBoundingClientRect().width>30&&$('close').getBoundingClientRect().right<=innerWidth+1,'compact header');
+  panel('settings');$('selectionTool').click();await capture('narrow-settings');
+  check($('selectionToolMenu').getBoundingClientRect().right<side.getBoundingClientRect().left,'compact menu clears Settings');
+  check(!document.querySelector('.coming-soon'),'transient Discord labels clean up');
   panel('tasks');await capture('narrow-feedback');
   await flush();panel('');
   const original=board;
@@ -1188,18 +1405,30 @@ async function drawingChecks(dispatch,check,capture){
   loop.forEach(([x,y],i)=>dispatch(!i?'down':i===loop.length-1?'up':'move',x,y));
   check(selected.size===2&&selection().every(o=>o.kind==='rect')&&!selected.has(hit({x:350,y:360}).id),'concave lasso leaves the middle object unselected');
   await capture('lasso');
-  panel('settings');
+  panel('settings');$('category-selection').click();
   const before=[...selected].join();
   $('outlineMode').lastChild.click();
   check(settings.lasso==='box'&&before===[...selected].join(),'rectangle outline keeps exact lasso selection');
+  $('settingsBack').click();$('category-appearance').click();
   const slider=$('scaleRow').querySelector('input');
   const oldWidth=slider.getBoundingClientRect().width;
   slider.value='120';slider.dispatchEvent(new Event('input'));
   check(settings.scale===1&&slider.getBoundingClientRect().width===oldWidth,'interface size stays fixed until release');
   slider.dispatchEvent(new Event('change'));check(settings.scale===1.2,'scale commits on release');
   slider.value='100';slider.dispatchEvent(new Event('change'));
+  $('settingsBack').click();$('category-canvas').click();
   $('gridColors').querySelector('[title="#3977d3"]').click();
-  panel('');setTool('select');selected.clear();
+  panel('');selected.clear();$('selectionTool').click();
+  check(flyout===groups[0]&&document.activeElement.id==='tool-lasso','selection menu focuses the remembered tool');
+  $('tool-oval').click();
+  check(!flyout&&tool==='oval'&&$('selectionTool').getAttribute('aria-pressed')==='true','oval choice activates and closes the menu');
+  dispatch('down',180,300);dispatch('move',585,425);
+  await capture('oval');dispatch('up',585,425);
+  check(selected.size===1&&selected.has(hit({x:350,y:360}).id),'oval excludes objects in the corners of its bounding rectangle');
+  selected.clear();dispatch('down',455,435);dispatch('move',310,330,{shiftKey:true});
+  check(gesture.rect.w===gesture.rect.h,'Shift constrains a reverse oval drag to a circle');
+  dispatch('up',310,330,{shiftKey:true});check(selected.size===1,'circle contains the middle rectangle');
+  key('v');selected.clear();
   drag(175,300,450,420);
   check(selected.size===2,'box selects enclosed items');
   const b=bounds(selection()),east=gripPoints(b)[3];
